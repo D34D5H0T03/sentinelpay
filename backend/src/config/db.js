@@ -1,7 +1,7 @@
-import mysql from 'mysql2/promise';
-import { env } from './env.js';
+import mysql from "mysql2/promise";
+import { env } from "./env.js";
 
-// Create a reusable connection pool.
+// The one MySQL connection pool used by the application.
 const pool = mysql.createPool({
   host: env.dbHost,
   port: env.dbPort,
@@ -13,27 +13,26 @@ const pool = mysql.createPool({
   connectionLimit: 10,
   queueLimit: 0,
 
+  // Controls JavaScript date/time conversion.
   timezone: env.dbTimezone,
 
+  // Preserve precision for BIGINT and DECIMAL values.
   supportBigNumbers: true,
-  decimalNumbers: false
+  decimalNumbers: false,
 });
 
-// Tracks which connections have received their timezone configuration.
+// A connection needs its MySQL session timezone configured only once.
 const initializedConnections = new WeakMap();
 
+// Acquire a connection and ensure its session uses Dhaka time.
 export async function getConnection() {
   const connection = await pool.getConnection();
 
   try {
     let initialization = initializedConnections.get(connection);
 
-    // Initialize a connection only once.
     if (!initialization) {
-      initialization = connection.query(
-        'SET time_zone = ?',
-        [env.dbTimezone]
-      );
+      initialization = connection.query("SET time_zone = ?", [env.dbTimezone]);
 
       initializedConnections.set(connection, initialization);
     }
@@ -42,25 +41,40 @@ export async function getConnection() {
 
     return connection;
   } catch (error) {
-    // Don't return a connection with failed initialization to the pool.
+    // A connection with failed initialization should not be reused.
+    initializedConnections.delete(connection);
     connection.destroy();
+
     throw error;
   }
 }
 
-// Execute a query and automatically release the connection.
-export async function query(sql, values = []) {
+// Internal helper: acquire, execute, and release a connection.
+async function withConnection(operation) {
   const connection = await getConnection();
 
   try {
-    const [rows] = await connection.execute(sql, values);
-    return rows;
+    return await operation(connection);
   } finally {
     connection.release();
   }
 }
 
-// Close all connections when the application shuts down.
+// Pool-backed database executor.
+//
+// Repositories use this object just like a transaction connection.
+// Both provide execute() and query() methods.
+export const db = Object.freeze({
+  execute(sql, values = []) {
+    return withConnection((connection) => connection.execute(sql, values));
+  },
+
+  query(sql, values = []) {
+    return withConnection((connection) => connection.query(sql, values));
+  },
+});
+
+// Close the pool during application shutdown.
 export async function closePool() {
   await pool.end();
 }

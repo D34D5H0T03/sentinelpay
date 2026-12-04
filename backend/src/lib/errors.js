@@ -1,12 +1,76 @@
-// custom error class with name, http code and status message
+const CATALOG = Object.freeze({
+  VALIDATION_ERROR: [400, "Some fields are invalid."],
+  INVALID_AMOUNT: [400, "Enter an amount greater than zero."],
+
+  UNAUTHENTICATED: [401, "Please sign in to continue."],
+  FORBIDDEN: [403, "You do not have access to this."],
+
+  NOT_FOUND: [404, "We could not find what you asked for."],
+
+  PHONE_ALREADY_REGISTERED: [409, "This phone number is already registered."],
+
+  CONFLICT: [409, "This conflicts with existing data."],
+
+  INSUFFICIENT_FUNDS: [422, "Not enough balance in this wallet."],
+
+  PER_TRANSACTION_LIMIT_EXCEEDED: [
+    422,
+    "This is above the per-transaction limit for this wallet.",
+  ],
+
+  DAILY_LIMIT_EXCEEDED: [
+    422,
+    "This would go over the daily limit for this wallet.",
+  ],
+
+  MONTHLY_LIMIT_EXCEEDED: [
+    422,
+    "This would go over the monthly limit for this wallet.",
+  ],
+
+  SOURCE_WALLET_NOT_ACTIVE: [
+    422,
+    "The wallet you are sending from is not active.",
+  ],
+
+  DESTINATION_WALLET_NOT_ACTIVE: [422, "The recipient wallet is not active."],
+
+  SOURCE_NOT_FOUND: [422, "The sending wallet was not found."],
+
+  DESTINATION_NOT_FOUND: [422, "The recipient wallet was not found."],
+
+  SOURCE_AND_DESTINATION_ARE_THE_SAME: [
+    422,
+    "You cannot send money to the same wallet.",
+  ],
+
+  INTERNAL: [500, "Something went wrong on our side."],
+
+  DB_UNAVAILABLE: [
+    503,
+    "The service is temporarily unavailable. Try again shortly.",
+  ],
+});
+
 export class AppError extends Error {
-  constructor(code, status, message, options = {}) {
-    super(message, options);
+  constructor(code, options = {}) {
+    // Find the corresponding status and default message.
+    const entry = Object.hasOwn(CATALOG, code) ? CATALOG[code] : undefined;
 
-    this.name = 'AppError';
+    if (!entry) {
+      throw new TypeError(`Unknown error code: ${code}`);
+    }
+
+    const { message, details, cause } = options;
+
+    super(message ?? entry[1], cause === undefined ? undefined : { cause });
+
+    this.name = "AppError";
     this.code = code;
-    this.status = status;
+    this.status = entry[0];
 
-    Error.captureStackTrace?.(this, AppError);
+    if (details !== undefined) {
+      this.details = details;
+    }
   }
 }
