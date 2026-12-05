@@ -26,7 +26,7 @@ export function toPaisa(value) {
     throw new RangeError(`Money amount exceeds safe integer range: ${value}`);
   }
 
-  return sign ? -paisa : paisa;
+  return sign && paisa !== 0 ? -paisa : paisa;
 }
 
 /**
