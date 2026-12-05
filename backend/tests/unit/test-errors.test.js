@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { AppError } from "../../src/lib/errors.js";
+import { AppError, POST_TRANSFER_ERROR_CODES } from "../../src/lib/errors.js";
 
 test("AppError maps known catalogue codes to HTTP status and default message", () => {
   const notFound = new AppError("NOT_FOUND");
@@ -14,6 +14,20 @@ test("AppError maps known catalogue codes to HTTP status and default message", (
   const insufficient = new AppError("INSUFFICIENT_FUNDS");
   assert.equal(insufficient.status, 422);
   assert.equal(insufficient.code, "INSUFFICIENT_FUNDS");
+
+  const unknownType = new AppError("UNKNOWN_TRANSACTION_TYPE");
+  assert.equal(unknownType.status, 400);
+  assert.equal(unknownType.code, "UNKNOWN_TRANSACTION_TYPE");
+});
+
+test("POST_TRANSFER_ERROR_CODES maps every procedure failure code in CATALOG", () => {
+  assert.equal(Object.isFrozen(POST_TRANSFER_ERROR_CODES), true);
+  assert.equal(POST_TRANSFER_ERROR_CODES.size, 11);
+
+  for (const code of POST_TRANSFER_ERROR_CODES) {
+    const err = new AppError(code);
+    assert.equal(err.code, code);
+  }
 });
 
 test("AppError supports custom message, details, and cause", () => {
