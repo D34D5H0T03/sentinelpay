@@ -1,6 +1,7 @@
 const CATALOG = Object.freeze({
   VALIDATION_ERROR: [400, "Some fields are invalid."],
   INVALID_AMOUNT: [400, "Enter an amount greater than zero."],
+  UNKNOWN_TRANSACTION_TYPE: [400, "Unsupported transaction type."],
 
   UNAUTHENTICATED: [401, "Please sign in to continue."],
   FORBIDDEN: [403, "You do not have access to this."],
@@ -56,6 +57,22 @@ const CATALOG = Object.freeze({
   'Too many login attempts. Please try again later.'
 ],
 });
+
+export const POST_TRANSFER_ERROR_CODES = Object.freeze(
+  new Set([
+    "INVALID_AMOUNT",
+    "UNKNOWN_TRANSACTION_TYPE",
+    "SOURCE_NOT_FOUND",
+    "DESTINATION_NOT_FOUND",
+    "SOURCE_AND_DESTINATION_ARE_THE_SAME",
+    "INSUFFICIENT_FUNDS",
+    "PER_TRANSACTION_LIMIT_EXCEEDED",
+    "DAILY_LIMIT_EXCEEDED",
+    "MONTHLY_LIMIT_EXCEEDED",
+    "SOURCE_WALLET_NOT_ACTIVE",
+    "DESTINATION_WALLET_NOT_ACTIVE",
+  ]),
+);
 
 export class AppError extends Error {
   constructor(code, options = {}) {

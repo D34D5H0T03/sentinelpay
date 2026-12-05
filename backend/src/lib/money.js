@@ -64,3 +64,11 @@ export function compareMoney(left, right) {
 export function clampNonNegativeMoney(value) {
   return toPaisa(value) < 0 ? "0.00" : fromPaisa(toPaisa(value));
 }
+
+export function normalizeMoney(value) {
+  return fromPaisa(toPaisa(value));
+}
+
+export function isPositiveMoney(value) {
+  return toPaisa(value) > 0;
+}

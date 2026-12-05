@@ -8,6 +8,8 @@ import {
   subtractMoney,
   compareMoney,
   clampNonNegativeMoney,
+  normalizeMoney,
+  isPositiveMoney,
 } from "../../src/lib/money.js";
 
 test("toPaisa parses valid decimal strings and normalizes negative zero", () => {
@@ -44,6 +46,11 @@ test("arithmetic and comparison helpers operate without float drift", () => {
   assert.equal(subtractMoney("100.00", "150.00"), "-50.00");
   assert.equal(clampNonNegativeMoney("-10.00"), "0.00");
   assert.equal(clampNonNegativeMoney("25.5"), "25.50");
+  assert.equal(normalizeMoney("1200"), "1200.00");
+  assert.equal(normalizeMoney("1200.5"), "1200.50");
+  assert.equal(isPositiveMoney("0.01"), true);
+  assert.equal(isPositiveMoney("0.00"), false);
+  assert.equal(isPositiveMoney("-5.00"), false);
   assert.ok(compareMoney("100.00", "99.99") > 0);
   assert.equal(compareMoney("50.0", "50.00"), 0);
 });
