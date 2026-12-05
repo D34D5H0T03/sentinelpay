@@ -1,0 +1,262 @@
+import { mapRow, mapRows } from "../../lib/case.js";
+
+// List every wallet belonging to one account holder with derived balances.
+export async function findWalletsByHolderId(executor, holderId) {
+  const [rows] = await executor.execute(
+    `SELECT
+       w.wallet_id,
+       w.holder_id,
+       w.wallet_no,
+       w.label,
+       w.status,
+       wt.code AS wallet_type,
+       w.opened_at,
+       vb.balance
+     FROM wallets w
+     JOIN wallet_types wt
+       ON wt.wallet_type_id = w.wallet_type_id
+     JOIN v_wallet_balances vb
+       ON vb.wallet_id = w.wallet_id
+     WHERE w.holder_id = ?
+     ORDER BY w.wallet_id ASC`,
+    [holderId],
+  );
+
+  return mapRows(rows).map((row) => ({
+    walletId: Number(row.walletId),
+    holderId: Number(row.holderId),
+    walletNo: row.walletNo,
+    label: row.label,
+    status: row.status,
+    walletType: row.walletType,
+    openedAt: row.openedAt,
+    balance: row.balance,
+  }));
+}
+
+// Fetch full detail for one wallet, including derived balance and holder summary.
+export async function findWalletById(executor, walletId) {
+  const [rows] = await executor.execute(
+    `SELECT
+       w.wallet_id,
+       w.holder_id,
+       w.wallet_no,
+       w.label,
+       w.status,
+       wt.code AS wallet_type,
+       w.opened_at,
+       w.closed_at,
+       vb.balance,
+       h.holder_type,
+       h.full_name,
+       h.kyc_status,
+       u.user_id,
+       u.phone
+     FROM wallets w
+     JOIN wallet_types wt
+       ON wt.wallet_type_id = w.wallet_type_id
+     JOIN v_wallet_balances vb
+       ON vb.wallet_id = w.wallet_id
+     JOIN account_holders h
+       ON h.holder_id = w.holder_id
+     JOIN app_users u
+       ON u.user_id = h.user_id
+     WHERE w.wallet_id = ?
+     LIMIT 1`,
+    [walletId],
+  );
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  const row = mapRow(rows[0]);
+
+  return {
+    walletId: Number(row.walletId),
+    holderId: Number(row.holderId),
+    userId: Number(row.userId),
+    walletNo: row.walletNo,
+    label: row.label,
+    status: row.status,
+    walletType: row.walletType,
+    openedAt: row.openedAt,
+    closedAt: row.closedAt,
+    balance: row.balance,
+    holder: {
+      id: Number(row.holderId),
+      type: row.holderType,
+      fullName: row.fullName,
+      phone: row.phone,
+      kycStatus: row.kycStatus,
+    },
+  };
+}
+
+// Load active limit rules for a wallet using the same effective-date ordering as sp_post_transfer.
+export async function findActiveWalletLimits(executor, walletId) {
+  const [rows] = await executor.execute(
+    `SELECT
+       limit_type,
+       max_amount,
+       DATE_FORMAT(effective_from, '%Y-%m-%d') AS effective_from,
+       DATE_FORMAT(effective_to, '%Y-%m-%d') AS effective_to
+     FROM wallet_limits
+     WHERE wallet_id = ?
+       AND effective_from <= CURDATE()
+       AND (effective_to IS NULL OR effective_to >= CURDATE())
+     ORDER BY effective_from DESC`,
+    [walletId],
+  );
+
+  return mapRows(rows);
+}
+
+// Compute completed outgoing transfer totals for today and the current month (Dhaka timezone).
+export async function findOutgoingLimitUsage(executor, walletId) {
+  const [rows] = await executor.execute(
+    `SELECT
+       COALESCE(SUM(CASE WHEN t.completed_at >= CURDATE() THEN t.amount ELSE 0.00 END), 0.00) AS daily_used,
+       COALESCE(SUM(t.amount), 0.00) AS monthly_used
+     FROM ledger_accounts la
+     JOIN transfer_details td
+       ON td.source_account_id = la.ledger_account_id
+     JOIN transactions t
+       ON t.transaction_id = td.transaction_id
+     WHERE la.wallet_id = ?
+       AND t.status = 'COMPLETED'
+       AND t.completed_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')`,
+    [walletId],
+  );
+
+  const row = mapRow(rows[0]);
+
+  return {
+    dailyUsed: row.dailyUsed ?? "0.00",
+    monthlyUsed: row.monthlyUsed ?? "0.00",
+  };
+}
+
+// Minimal recipient lookup row before name masking in the service layer.
+export async function findWalletLookupByNo(executor, walletNo) {
+  const [rows] = await executor.execute(
+    `SELECT
+       w.wallet_id,
+       w.wallet_no,
+       w.status,
+       wt.code AS wallet_type,
+       h.full_name
+     FROM wallets w
+     JOIN wallet_types wt
+       ON wt.wallet_type_id = w.wallet_type_id
+     JOIN account_holders h
+       ON h.holder_id = w.holder_id
+     WHERE w.wallet_no = ?
+     LIMIT 1`,
+    [walletNo],
+  );
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  const row = mapRow(rows[0]);
+
+  return {
+    walletId: Number(row.walletId),
+    walletNo: row.walletNo,
+    status: row.status,
+    walletType: row.walletType,
+    fullName: row.fullName,
+  };
+}
+
+// Paginated statement from v_wallet_statement enriched with journal description and counterparty.
+export async function listWalletStatement(
+  executor,
+  walletNo,
+  { from, to, pageSize, offset },
+) {
+  const conditions = ["vs.wallet_no = ?"];
+  const params = [walletNo];
+
+  if (from) {
+    conditions.push("vs.posted_at >= CONCAT(?, ' 00:00:00')");
+    params.push(from);
+  }
+
+  if (to) {
+    conditions.push("vs.posted_at < DATE_ADD(?, INTERVAL 1 DAY)");
+    params.push(to);
+  }
+
+  // where clause is not an sqli vuln, because no user input is accepted here for queries
+  const whereClause = conditions.join(" AND ");
+
+  const [countRows] = await executor.execute(
+    `SELECT COUNT(*) AS total
+     FROM v_wallet_statement vs
+     WHERE ${whereClause}`,
+    params,
+  );
+
+  const total = Number(countRows[0].total);
+
+  if (total === 0) {
+    return { items: [], total: 0 };
+  }
+
+  const [rows] = await executor.execute(
+    `SELECT
+       vs.entry_id,
+       vs.posted_at,
+       vs.reference_no,
+       vs.txn_type,
+       vs.side,
+       vs.amount,
+       vs.running_balance,
+       j.transaction_id,
+       j.description,
+       CASE
+         WHEN e.ledger_account_id = td.source_account_id
+           THEN COALESCE(dst_w.wallet_no, dst_la.system_code)
+         ELSE COALESCE(src_w.wallet_no, src_la.system_code)
+       END AS counterparty
+     FROM v_wallet_statement vs
+     JOIN ledger_entries e
+       ON e.entry_id = vs.entry_id
+     JOIN ledger_journals j
+       ON j.journal_id = e.journal_id
+     LEFT JOIN transfer_details td
+       ON td.transaction_id = j.transaction_id
+     LEFT JOIN ledger_accounts src_la
+       ON src_la.ledger_account_id = td.source_account_id
+     LEFT JOIN wallets src_w
+       ON src_w.wallet_id = src_la.wallet_id
+     LEFT JOIN ledger_accounts dst_la
+       ON dst_la.ledger_account_id = td.destination_account_id
+     LEFT JOIN wallets dst_w
+       ON dst_w.wallet_id = dst_la.wallet_id
+     WHERE ${whereClause}
+     ORDER BY vs.entry_id DESC
+     LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset],
+  );
+
+  const items = mapRows(rows).map((row) => ({
+    entryId: Number(row.entryId),
+    transactionId: Number(row.transactionId),
+    postedAt: row.postedAt,
+    referenceNo: row.referenceNo,
+    txnType: row.txnType,
+    description: row.description ? row.description.trim() : "",
+    side: row.side,
+    amount: row.amount,
+    debit: row.side === "DEBIT" ? row.amount : null,
+    credit: row.side === "CREDIT" ? row.amount : null,
+    counterparty: row.counterparty ?? null,
+    runningBalance: row.runningBalance,
+  }));
+
+  return { items, total };
+}
