@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # SentinelPay Stage 2 authentication smoke/integration tests.
-# Run from any directory with: bash /path/to/backend/scripts/test-stage2.sh
+# Run from any directory with: bash backend/tests/integration/test-authentication.sh
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-BACKEND_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+BACKEND_DIR="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 cd "$BACKEND_DIR" || exit 1
 
 BASE_URL="${API_BASE_URL:-http://localhost:8080}"
@@ -284,12 +284,12 @@ if [[ "$RATE_LIMIT_HIT" -eq 0 ]]; then
   fail 'Login rate limiter did not return HTTP 429 within 12 attempts'
 fi
 
-printf '\n----------------------------------------\n'
+printf '\n%s\n' '----------------------------------------'
 printf 'Stage 2 test results: %d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
 printf 'Test customer phone: %s\n' "$TEST_PHONE"
 printf 'Test customer password: %s\n' "$TEST_PASSWORD"
 printf 'Demo user password: value configured as DEMO_USER_PASSWORD in backend/.env\n'
-printf '----------------------------------------\n'
+printf '%s\n' '----------------------------------------'
 
 if [[ "$FAIL_COUNT" -gt 0 ]]; then
   exit 1
