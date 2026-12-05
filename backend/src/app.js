@@ -1,5 +1,6 @@
 import express from 'express';
 import morgan from 'morgan';
+import cookieParser from 'cookie-parser';
 
 import { env } from './config/env.js';
 
@@ -22,7 +23,10 @@ export function createApp() {
   // Parse JSON request bodies.
   app.use(express.json({ limit: '1mb' }));
 
-  // All API endpoints live under /api.
+  // Parse incoming cookies.
+  app.use(cookieParser());
+
+  // Mount api routes
   app.use('/api', apiRoutes);
 
   // Handle unmatched routes.

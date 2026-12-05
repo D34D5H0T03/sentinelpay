@@ -9,11 +9,17 @@
   "scripts": {
     "db:check": "node --env-file=.env scripts/check-db.js",
     "dev": "node --env-file=.env --watch src/server.js",
-    "start": "node --env-file=.env src/server.js"
+    "start": "node --env-file=.env src/server.js",
+    "seed:users": "node --env-file=.env scripts/seed-users.js"
   },
   "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "jsonwebtoken": "^9.0.3",
     "morgan": "^1.12.1",
-    "mysql2": "^3.26.0"
+    "mysql2": "^3.26.0",
+    "zod": "^4.6.7"
   }
 }

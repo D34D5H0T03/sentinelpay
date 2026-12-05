@@ -46,6 +46,13 @@ if (
   throw new Error('DB_TIMEZONE must be a valid offset such as +06:00');
 }
 
+// JWT secret for tokens
+const JWT_SECRET = required('JWT_SECRET');
+
+if (Buffer.byteLength(JWT_SECRET, 'utf8') < 32) {
+  throw new Error('JWT_SECRET must contain at least 32 bytes.');
+}
+
 // Export one centralized configuration object.
 export const env = Object.freeze({
   nodeEnv: NODE_ENV,
@@ -58,5 +65,7 @@ export const env = Object.freeze({
   dbUser: required('DB_USER'),
   dbPassword: required('DB_PASSWORD'),
   dbName: required('DB_NAME'),
-  dbTimezone: DB_TIMEZONE
+  dbTimezone: DB_TIMEZONE,
+
+  jwtSecret: JWT_SECRET
 });

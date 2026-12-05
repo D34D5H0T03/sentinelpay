@@ -50,6 +50,11 @@ const CATALOG = Object.freeze({
     503,
     "The service is temporarily unavailable. Try again shortly.",
   ],
+  
+  RATE_LIMITED: [
+  429,
+  'Too many login attempts. Please try again later.'
+],
 });
 
 export class AppError extends Error {
