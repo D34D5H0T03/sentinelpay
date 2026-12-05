@@ -42,3 +42,4 @@ GRANT SELECT ON sentinelpay.v_ledger_balances           TO 'sentinel_app'@'local
 GRANT SELECT ON sentinelpay.v_wallet_balances           TO 'sentinel_app'@'localhost';
 GRANT SELECT ON sentinelpay.v_wallet_statement          TO 'sentinel_app'@'localhost';
 GRANT EXECUTE ON PROCEDURE sentinelpay.sp_post_transfer TO 'sentinel_app'@'localhost';
+GRANT EXECUTE ON FUNCTION  sentinelpay.fn_quote_fee     TO 'sentinel_app'@'localhost';

@@ -107,13 +107,7 @@ proc: BEGIN
   END IF;
 
   -- ---- Fee (charged to the source on top of the amount) -----------------
-  SELECT fee_flat + ROUND(p_amount * fee_percent, 2) INTO v_fee
-    FROM fee_rules
-   WHERE type_id = v_type_id
-     AND p_amount BETWEEN min_amount AND max_amount
-     AND effective_from <= CURDATE()
-     AND (effective_to IS NULL OR effective_to >= CURDATE())
-   ORDER BY effective_from DESC LIMIT 1;
+  SET v_fee = fn_quote_fee(p_type_code, p_amount);
   SET v_total = p_amount + v_fee;
   SELECT ledger_account_id INTO v_fee_acct FROM ledger_accounts WHERE system_code = 'FEE_REVENUE';
 
