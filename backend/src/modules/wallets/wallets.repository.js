@@ -156,6 +156,48 @@ export async function findPrimaryCustomerWalletByPhone(executor, phone) {
   };
 }
 
+// Resolve an agent holder's AGENT_FLOAT wallet with its derived balance.
+export async function findAgentFloatWalletByHolderId(executor, holderId) {
+  const [rows] = await executor.execute(
+    `SELECT
+       w.wallet_id,
+       w.holder_id,
+       w.wallet_no,
+       w.label,
+       w.status,
+       wt.code AS wallet_type,
+       w.opened_at,
+       vb.balance
+     FROM wallets w
+     JOIN wallet_types wt
+       ON wt.wallet_type_id = w.wallet_type_id
+      AND wt.code = 'AGENT_FLOAT'
+     JOIN v_wallet_balances vb
+       ON vb.wallet_id = w.wallet_id
+     WHERE w.holder_id = ?
+     ORDER BY (w.status = 'ACTIVE') DESC, w.wallet_id ASC
+     LIMIT 1`,
+    [holderId],
+  );
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  const row = mapRow(rows[0]);
+
+  return {
+    walletId: Number(row.walletId),
+    holderId: Number(row.holderId),
+    walletNo: row.walletNo,
+    label: row.label,
+    status: row.status,
+    walletType: row.walletType,
+    openedAt: row.openedAt,
+    balance: row.balance,
+  };
+}
+
 // Load active limit rules for a wallet using the same effective-date ordering as sp_post_transfer.
 export async function findActiveWalletLimits(executor, walletId) {
   const [rows] = await executor.execute(

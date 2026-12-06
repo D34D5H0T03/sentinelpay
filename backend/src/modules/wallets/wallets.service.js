@@ -12,6 +12,7 @@ import { buildPagination, getPagination } from "../../lib/pagination.js";
 
 import {
   findActiveWalletLimits,
+  findAgentFloatWalletByHolderId,
   findOutgoingLimitUsage,
   findPrimaryCustomerWalletByPhone as findPrimaryCustomerWalletByPhoneRepo,
   findWalletById,
@@ -115,6 +116,11 @@ export async function findWalletByNo(walletNo, conn = db) {
 // Public service lookup for a customer's primary personal wallet by phone (used by agent).
 export async function findPrimaryCustomerWalletByPhone(phone, conn = db) {
   return findPrimaryCustomerWalletByPhoneRepo(conn, phone);
+}
+
+// Public service lookup for an agent's float wallet by holder ID (used by agent).
+export async function findAgentFloatWallet(holderId, conn = db) {
+  return findAgentFloatWalletByHolderId(conn, holderId);
 }
 
 // List wallets owned by the currently authenticated customer.
