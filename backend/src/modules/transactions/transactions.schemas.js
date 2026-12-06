@@ -1,48 +1,14 @@
 import { z } from "zod";
 
 import { TXN_STATUSES, TXN_TYPES } from "../../lib/constants.js";
-
-const MONEY_STRING_REGEX = /^-?\d+(?:\.\d{1,2})?$/;
-
-function isValidCalendarDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-
-  const parsed = new Date(`${value}T00:00:00.000Z`);
-
-  return (
-    !Number.isNaN(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === value
-  );
-}
-
-const emptyToUndefined = (value) => (value === "" ? undefined : value);
-
-const optionalDateSchema = z.preprocess(
+import {
   emptyToUndefined,
-  z
-    .string()
-    .refine(isValidCalendarDate, "Date must be a valid YYYY-MM-DD value.")
-    .optional(),
-);
-
-const optionalPositiveIntSchema = (max) =>
-  z.preprocess(
-    emptyToUndefined,
-    (max
-      ? z.coerce.number().int().min(1).max(max)
-      : z.coerce.number().int().min(1)
-    ).optional(),
-  );
-
-const moneyInputSchema = z
-  .string({ message: "Amount must be provided as a decimal string." })
-  .trim()
-  .regex(
-    MONEY_STRING_REGEX,
-    "Amount must be a decimal string with up to two decimal places.",
-  );
+  idempotencyKeySchema,
+  moneyInputSchema,
+  optionalDateSchema,
+  optionalPositiveIntSchema,
+  walletNoSchema,
+} from "../../lib/validation.js";
 
 export const quoteQuerySchema = z
   .object({
@@ -57,11 +23,7 @@ export const sendMoneySchema = z
       .number()
       .int("Wallet ID must be an integer.")
       .positive("Wallet ID must be a positive integer."),
-    toWalletNo: z
-      .string()
-      .trim()
-      .min(3, "Recipient wallet number is too short.")
-      .max(20, "Recipient wallet number is too long."),
+    toWalletNo: walletNoSchema,
     amount: moneyInputSchema,
     note: z
       .preprocess((value) => {
@@ -70,10 +32,7 @@ export const sendMoneySchema = z
         return value;
       }, z.string().trim().max(255, "Note must not exceed 255 characters.").nullable())
       .optional(),
-    idempotencyKey: z
-      .string()
-      .trim()
-      .uuid("idempotencyKey must be a valid UUID."),
+    idempotencyKey: idempotencyKeySchema,
   })
   .strict();
 

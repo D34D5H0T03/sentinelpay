@@ -160,11 +160,11 @@ WALLET_B_ID="$(jq -r '.[0].walletId' "$BODY_FILE")"
 
 node --env-file=.env --input-type=module -e "
 import { db, closePool } from './src/config/db.js';
-import { executePostTransfer } from './src/db/postTransfer.js';
+import { postTransfer } from './src/modules/ledger/ledger.service.js';
 try {
   const [[agent]] = await db.execute('SELECT user_id FROM app_users WHERE phone = ?', ['01733333333']);
-  const res = await executePostTransfer({
-    typeCode: 'CASH_IN',
+  const res = await postTransfer({
+    type: 'CASH_IN',
     userId: Number(agent.user_id),
     idempotencyKey: crypto.randomUUID(),
     sourceRef: 'AG-DHK-001',
@@ -172,7 +172,7 @@ try {
     amount: '500.00',
     note: 'Stage 4 test funding',
   });
-  if (res.result !== 'COMPLETED') {
+  if (res.transaction.status !== 'COMPLETED') {
     throw new Error('Failed to fund Customer A: ' + JSON.stringify(res));
   }
 } finally {

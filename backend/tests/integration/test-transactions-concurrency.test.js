@@ -5,7 +5,7 @@ import http from "node:http";
 
 import { createApp } from "../../src/app.js";
 import { closePool, db } from "../../src/config/db.js";
-import { executePostTransfer } from "../../src/db/postTransfer.js";
+import { postTransfer } from "../../src/modules/ledger/ledger.service.js";
 import { signAuthToken } from "../../src/lib/jwt.js";
 
 function randomPhone(prefix) {
@@ -76,8 +76,8 @@ test("parallel sends from one wallet allow exactly one success and preserve all 
     "SELECT user_id FROM app_users WHERE phone = ?",
     ["01733333333"],
   );
-  const funded = await executePostTransfer({
-    typeCode: "CASH_IN",
+  const funded = await postTransfer({
+    type: "CASH_IN",
     userId: Number(agent.user_id),
     idempotencyKey: crypto.randomUUID(),
     sourceRef: "AG-DHK-001",
@@ -85,7 +85,8 @@ test("parallel sends from one wallet allow exactly one success and preserve all 
     amount: "100.00",
     note: "Concurrency test funding",
   });
-  assert.equal(funded.result, "COMPLETED");
+  assert.equal(funded.httpStatus, 201);
+  assert.equal(funded.transaction.status, "COMPLETED");
 
   // Fire two parallel sends of 60.00 (+ 5.00 fee = 65.00 each, 130.00 > 100.00).
   const [res1, res2] = await Promise.all([
