@@ -33,6 +33,9 @@ export default function CaseDetailPage() {
     reload,
   } = useAsync(() => fraudApi.getCase(id), [id]);
 
+  const { data: statsData } = useAsync(() => fraudApi.stats(), []);
+  const analysts = statsData?.open_cases_per_analyst || [];
+
   // Add note form state
   const [noteBody, setNoteBody] = useState('');
   const [addingNote, setAddingNote] = useState(false);
@@ -85,9 +88,10 @@ export default function CaseDetailPage() {
   };
 
   const handleAnalystChange = async (e) => {
-    const newAnalystId = e.target.value;
+    const raw = e.target.value;
+    const assignedAnalystId = raw === '' ? null : Number(raw);
     try {
-      await fraudApi.updateCase(id, { assignedAnalystId: Number(newAnalystId) });
+      await fraudApi.updateCase(id, { assignedAnalystId });
       showToast('Analyst reassigned.', 'success');
       reload();
     } catch (err) {
@@ -189,12 +193,22 @@ export default function CaseDetailPage() {
             <span className="text-12 font-medium text-text-muted">Assigned analyst:</span>
             {!isClosed ? (
               <Select
-                value={fraudCase.assigned_analyst_id || ''}
+                value={fraudCase.assigned_analyst_id ? String(fraudCase.assigned_analyst_id) : ''}
                 onChange={handleAnalystChange}
-                className="w-44"
+                className="w-52"
               >
-                <option value="2">Farhana Yasmin</option>
-                <option value="1">Tariqul Islam</option>
+                <option value="">Unassigned</option>
+                {analysts.map((a) => (
+                  <option key={a.analyst_id} value={String(a.analyst_id)}>
+                    {a.name}
+                  </option>
+                ))}
+                {fraudCase.assigned_analyst_id &&
+                  !analysts.some((a) => String(a.analyst_id) === String(fraudCase.assigned_analyst_id)) && (
+                    <option value={String(fraudCase.assigned_analyst_id)}>
+                      {fraudCase.assigned_analyst_name || `Analyst #${fraudCase.assigned_analyst_id}`}
+                    </option>
+                  )}
               </Select>
             ) : (
               <span className="text-14 font-medium text-text">{fraudCase.assigned_analyst_name}</span>

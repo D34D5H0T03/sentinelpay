@@ -12,6 +12,24 @@ import {
   calculateFee,
 } from '../lib/money';
 
+function adaptAgentTxn(tx) {
+  if (!tx) return tx;
+  return {
+    transaction_id: tx.transactionId,
+    reference_no: tx.referenceNo,
+    type_code: tx.type ?? tx.typeCode,
+    status: tx.status,
+    amount: tx.amount,
+    fee_amount: tx.fee ?? tx.feeAmount,
+    failure_reason: tx.failureReason,
+    source_ref: tx.sourceRef ?? '—',
+    dest_ref: tx.destRef ?? '—',
+    note: tx.note ?? '',
+    created_at: tx.createdAt,
+    completed_at: tx.completedAt,
+  };
+}
+
 export async function dashboard() {
   if (USE_MOCK) {
     await delay();
@@ -76,7 +94,24 @@ export async function dashboard() {
       recent_transactions: agentTxns.slice(0, 5),
     };
   }
-  return request('GET', '/agent/dashboard');
+  const res = await request('GET', '/agent/dashboard');
+  return {
+    float_wallet: res.floatWallet
+      ? {
+          wallet_id: res.floatWallet.walletId,
+          wallet_no: res.floatWallet.walletNo,
+          label: res.floatWallet.label,
+          status: res.floatWallet.status,
+          wallet_type: res.floatWallet.walletType,
+          opened_at: res.floatWallet.openedAt,
+        }
+      : null,
+    float_balance: res.floatBalance,
+    today_cash_in: res.todayCashIn,
+    today_cash_out: res.todayCashOut,
+    today_txn_count: res.todayTxnCount,
+    recent_transactions: (res.recentTransactions || []).map(adaptAgentTxn),
+  };
 }
 
 export async function lookupCustomer(phone) {
@@ -104,7 +139,15 @@ export async function lookupCustomer(phone) {
       balance: wallet ? db.getWalletBalance(wallet.wallet_id) : '0.00',
     };
   }
-  return request('GET', `/agent/customer-lookup?phone=${encodeURIComponent(phone)}`);
+  const res = await request('GET', `/agent/customers/lookup?phone=${encodeURIComponent(phone)}`);
+  return {
+    phone: res.phone,
+    name: res.maskedName,
+    masked_name: res.maskedName,
+    kyc_status: res.kycStatus,
+    wallet_no: res.walletNo,
+    wallet_status: res.walletStatus,
+  };
 }
 
 export async function cashIn({ phone, amount, idempotencyKey }) {
@@ -164,7 +207,23 @@ export async function cashIn({ phone, amount, idempotencyKey }) {
       customer_phone: cust.phone,
     };
   }
-  return request('POST', '/agent/cash-in', { phone, amount, idempotencyKey });
+  const res = await request('POST', '/agent/cash-in', {
+    phone,
+    amount: String(amount).trim(),
+    idempotencyKey,
+  });
+  let floatAfter = null;
+  try {
+    const dash = await request('GET', '/agent/dashboard');
+    floatAfter = dash.floatBalance ?? null;
+  } catch {
+    floatAfter = null;
+  }
+  return {
+    ...adaptAgentTxn(res),
+    float_after: floatAfter,
+    customer_phone: phone,
+  };
 }
 
 export async function cashOut({ phone, amount, idempotencyKey }) {
@@ -226,7 +285,23 @@ export async function cashOut({ phone, amount, idempotencyKey }) {
       customer_phone: cust.phone,
     };
   }
-  return request('POST', '/agent/cash-out', { phone, amount, idempotencyKey });
+  const res = await request('POST', '/agent/cash-out', {
+    phone,
+    amount: String(amount).trim(),
+    idempotencyKey,
+  });
+  let floatAfter = null;
+  try {
+    const dash = await request('GET', '/agent/dashboard');
+    floatAfter = dash.floatBalance ?? null;
+  } catch {
+    floatAfter = null;
+  }
+  return {
+    ...adaptAgentTxn(res),
+    float_after: floatAfter,
+    customer_phone: phone,
+  };
 }
 
 export async function history(filters = {}) {
@@ -287,5 +362,9 @@ export async function history(filters = {}) {
   Object.entries(filters).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') params.set(k, v);
   });
-  return request('GET', `/agent/history?${params.toString()}`);
+  const res = await request('GET', `/agent/transactions?${params.toString()}`);
+  return {
+    ...res,
+    items: (res.items || []).map(adaptAgentTxn),
+  };
 }

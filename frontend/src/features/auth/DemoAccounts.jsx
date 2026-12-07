@@ -9,6 +9,10 @@ const DEMO_USERS = [
 ];
 
 export default function DemoAccounts({ onSelect }) {
+  if (import.meta.env.PROD) return null;
+
+  const demoPassword = import.meta.env.VITE_DEMO_USER_PASSWORD || 'demo1234';
+
   return (
     <div className="pt-4 mt-4 border-t border-border">
       <div className="flex items-center justify-between mb-2">
@@ -22,7 +26,7 @@ export default function DemoAccounts({ onSelect }) {
           <button
             key={demo.phone}
             type="button"
-            onClick={() => onSelect(demo.phone, 'demo1234')}
+            onClick={() => onSelect(demo.phone, demoPassword)}
             className="text-left px-2.5 py-1.5 rounded-[6px] border border-border bg-surface-subtle hover:bg-surface hover:border-border-strong text-12 transition-colors flex items-center justify-between"
           >
             <span className="font-medium text-text">{demo.role}</span>

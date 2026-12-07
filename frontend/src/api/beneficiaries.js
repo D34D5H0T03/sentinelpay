@@ -4,6 +4,21 @@ import { db } from '../mock/db';
 import { delay } from '../mock/delay';
 import { me } from './auth';
 
+function adaptBeneficiary(b) {
+  if (!b) return b;
+  return {
+    beneficiary_id: b.beneficiaryId,
+    owner_holder_id: b.ownerHolderId,
+    wallet_id: b.walletId,
+    wallet_no: b.walletNo,
+    wallet_status: b.walletStatus,
+    wallet_type: b.walletType,
+    nickname: b.nickname,
+    holder_name: b.holderName,
+    created_at: b.createdAt,
+  };
+}
+
 export async function list() {
   if (USE_MOCK) {
     await delay();
@@ -12,7 +27,8 @@ export async function list() {
 
     return db.beneficiaries.filter((b) => b.owner_user_id === currentUser.user_id);
   }
-  return request('GET', '/beneficiaries');
+  const rows = await request('GET', '/beneficiaries');
+  return Array.isArray(rows) ? rows.map(adaptBeneficiary) : [];
 }
 
 export async function create({ nickname, walletNo }) {
@@ -42,7 +58,8 @@ export async function create({ nickname, walletNo }) {
     db.beneficiaries.push(newBen);
     return newBen;
   }
-  return request('POST', '/beneficiaries', { nickname, walletNo });
+  const created = await request('POST', '/beneficiaries', { nickname, walletNo });
+  return adaptBeneficiary(created);
 }
 
 export async function update(id, { nickname }) {
@@ -57,7 +74,8 @@ export async function update(id, { nickname }) {
     item.nickname = nickname.trim();
     return item;
   }
-  return request('PUT', `/beneficiaries/${id}`, { nickname });
+  const updated = await request('PATCH', `/beneficiaries/${id}`, { nickname });
+  return adaptBeneficiary(updated);
 }
 
 export async function remove(id) {

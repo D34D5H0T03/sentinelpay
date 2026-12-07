@@ -58,7 +58,9 @@ export default function RegisterPage() {
     if (!form.date_of_birth) errs.date_of_birth = 'Date of birth is required.';
     if (!form.address.trim()) errs.address = 'Residential address is required.';
     if (!form.password) errs.password = 'Password is required.';
-    if (form.password.length < 6) errs.password = 'Password must be at least 6 characters.';
+    if (form.password && form.password.length < 8) {
+      errs.password = 'Password must be at least 8 characters.';
+    }
     if (form.password !== form.confirmPassword) {
       errs.confirmPassword = 'Passwords do not match.';
     }
@@ -191,7 +193,7 @@ export default function RegisterPage() {
                 type="password"
                 value={form.password}
                 onChange={handleChange}
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
                 error={errors.password}
                 required
               />

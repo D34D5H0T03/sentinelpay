@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Store, Plus, Coins } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader';
 import DataTable from '../../components/ui/DataTable';
@@ -17,6 +17,7 @@ import { useAsync } from '../../lib/useAsync';
 import * as adminApi from '../../api/admin';
 import { isValidPhone, isValidAmount } from '../../lib/validators';
 import { formatMoney } from '../../lib/format';
+import { getErrorMessage } from '../../lib/errors';
 
 export default function AgentsListPage() {
   const { showToast } = useToast();
@@ -34,6 +35,9 @@ export default function AgentsListPage() {
     name: '',
     phone: '',
     email: '',
+    date_of_birth: '',
+    address: '',
+    password: '',
     agent_code: '',
     outlet_name: '',
     district: 'Dhaka',
@@ -48,8 +52,10 @@ export default function AgentsListPage() {
   const [floatAmount, setFloatAmount] = useState('');
   const [confirmFloatOpen, setConfirmFloatOpen] = useState(false);
   const [loadingFloat, setLoadingFloat] = useState(false);
+  const floatIdempotencyKeyRef = useRef(crypto.randomUUID());
 
   const handleOpenLoadFloat = (agent) => {
+    floatIdempotencyKeyRef.current = crypto.randomUUID();
     setSelectedAgent(agent);
     setFloatAmount('');
     setFloatModalOpen(true);
@@ -57,12 +63,24 @@ export default function AgentsListPage() {
 
   const handleCreateAgent = async (e) => {
     e.preventDefault();
-    if (!agentForm.name.trim() || !agentForm.phone.trim() || !agentForm.agent_code.trim()) {
-      setCreateError('Name, phone, and agent code are required.');
+    if (
+      !agentForm.name.trim() ||
+      !agentForm.phone.trim() ||
+      !agentForm.agent_code.trim() ||
+      !agentForm.outlet_name.trim() ||
+      !agentForm.date_of_birth ||
+      !agentForm.address.trim() ||
+      !agentForm.password
+    ) {
+      setCreateError('Please fill in all required agent details.');
       return;
     }
     if (!isValidPhone(agentForm.phone)) {
       setCreateError('Enter a valid 11-digit Bangladeshi mobile number.');
+      return;
+    }
+    if (agentForm.password.length < 8) {
+      setCreateError('Password must be at least 8 characters.');
       return;
     }
 
@@ -76,6 +94,9 @@ export default function AgentsListPage() {
         name: '',
         phone: '',
         email: '',
+        date_of_birth: '',
+        address: '',
+        password: '',
         agent_code: '',
         outlet_name: '',
         district: 'Dhaka',
@@ -83,7 +104,7 @@ export default function AgentsListPage() {
       });
       reload();
     } catch (err) {
-      setCreateError(err.message || 'Could not create agent.');
+      setCreateError(getErrorMessage(err));
     } finally {
       setCreating(false);
     }
@@ -96,13 +117,14 @@ export default function AgentsListPage() {
       await adminApi.loadFloat({
         agentWalletNo: selectedAgent.wallet_no,
         amount: floatAmount.trim(),
+        idempotencyKey: floatIdempotencyKeyRef.current,
       });
       showToast(`Loaded ৳ ${floatAmount} float to ${selectedAgent.wallet_no}.`, 'success');
       setConfirmFloatOpen(false);
       setFloatModalOpen(false);
       reload();
     } catch (err) {
-      showToast(err.message || 'Float load failed.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setLoadingFloat(false);
     }
@@ -255,6 +277,43 @@ export default function AgentsListPage() {
               value={agentForm.phone}
               onChange={(e) => setAgentForm({ ...agentForm, phone: e.target.value })}
               placeholder="01XXXXXXXXX"
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Email (optional)"
+              type="email"
+              value={agentForm.email}
+              onChange={(e) => setAgentForm({ ...agentForm, email: e.target.value })}
+              placeholder="outlet@sentinelpay.test"
+            />
+
+            <Input
+              label="Date of birth"
+              type="date"
+              value={agentForm.date_of_birth}
+              onChange={(e) => setAgentForm({ ...agentForm, date_of_birth: e.target.value })}
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Outlet address"
+              value={agentForm.address}
+              onChange={(e) => setAgentForm({ ...agentForm, address: e.target.value })}
+              placeholder="Market, Road, District"
+              required
+            />
+
+            <Input
+              label="Initial password"
+              type="password"
+              value={agentForm.password}
+              onChange={(e) => setAgentForm({ ...agentForm, password: e.target.value })}
+              placeholder="At least 8 characters"
               required
             />
           </div>

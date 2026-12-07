@@ -15,15 +15,28 @@ export const ERROR_MESSAGES = {
   USER_NOT_FOUND: 'No user found with the provided credentials.',
   INVALID_CREDENTIALS: 'Incorrect phone number or password.',
   PHONE_ALREADY_EXISTS: 'An account with this phone number already exists.',
+  PHONE_ALREADY_REGISTERED: 'This phone number is already registered.',
   WALLET_ALREADY_EXISTS: 'A wallet with this identifier already exists.',
   TRANSACTION_ALREADY_REVERSED: 'This transaction has already been reversed.',
+  ALREADY_REVERSED: 'This transaction has already been reversed.',
+  NOT_REVERSIBLE: 'Only completed transactions can be reversed.',
+  REVERSAL_INSUFFICIENT_FUNDS: 'The recipient does not have enough balance to reverse this transaction.',
   CASE_ALREADY_CLOSED: 'This case has already been closed.',
+  CONFLICT: 'This conflicts with existing data.',
+  NOT_FOUND: 'We could not find what you asked for.',
+  RATE_LIMITED: 'Too many attempts. Please wait a moment and try again.',
+  DB_UNAVAILABLE: 'The service is temporarily unavailable. Try again shortly.',
+  INTERNAL: 'Something went wrong on our side. Please try again.',
 };
 
 export function getErrorMessage(err) {
   if (!err) return 'An unexpected error occurred. Please try again.';
   if (typeof err === 'string') {
     return ERROR_MESSAGES[err] || err;
+  }
+  if (err.code === 'VALIDATION_ERROR' && Array.isArray(err.details) && err.details.length > 0) {
+    const first = err.details[0];
+    if (first?.message) return first.message;
   }
   if (err.code && ERROR_MESSAGES[err.code]) {
     return ERROR_MESSAGES[err.code];

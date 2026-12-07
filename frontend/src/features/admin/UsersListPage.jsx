@@ -15,6 +15,8 @@ import { useToast } from '../../components/ui/Toast';
 import { useAsync } from '../../lib/useAsync';
 import * as adminApi from '../../api/admin';
 import { formatDate } from '../../lib/format';
+import { getErrorMessage } from '../../lib/errors';
+import { isValidPhone } from '../../lib/validators';
 import { ROLES, ROLE_LABELS } from '../../lib/constants';
 
 export default function UsersListPage() {
@@ -29,9 +31,9 @@ export default function UsersListPage() {
   // Staff creation modal
   const [staffModalOpen, setStaffModalOpen] = useState(false);
   const [staffForm, setStaffForm] = useState({
-    name: '',
     phone: '',
     email: '',
+    password: '',
     role: 'FRAUD_ANALYST',
   });
   const [creatingStaff, setCreatingStaff] = useState(false);
@@ -63,8 +65,16 @@ export default function UsersListPage() {
 
   const handleCreateStaff = async (e) => {
     e.preventDefault();
-    if (!staffForm.name.trim() || !staffForm.phone.trim() || !staffForm.email.trim()) {
-      setStaffError('All fields are required.');
+    if (!staffForm.phone.trim() || !staffForm.password) {
+      setStaffError('Phone number and password are required.');
+      return;
+    }
+    if (!isValidPhone(staffForm.phone)) {
+      setStaffError('Enter an 11-digit Bangladeshi mobile number starting with 013-019.');
+      return;
+    }
+    if (staffForm.password.length < 8) {
+      setStaffError('Password must be at least 8 characters.');
       return;
     }
 
@@ -72,17 +82,17 @@ export default function UsersListPage() {
     setStaffError('');
     try {
       await adminApi.createStaff({
-        name: staffForm.name.trim(),
         phone: staffForm.phone.trim(),
-        email: staffForm.email.trim(),
+        email: staffForm.email.trim() || null,
+        password: staffForm.password,
         roles: [staffForm.role],
       });
       showToast('Staff user created.', 'success');
       setStaffModalOpen(false);
-      setStaffForm({ name: '', phone: '', email: '', role: 'FRAUD_ANALYST' });
+      setStaffForm({ phone: '', email: '', password: '', role: 'FRAUD_ANALYST' });
       reload();
     } catch (err) {
-      setStaffError(err.message || 'Could not create staff user.');
+      setStaffError(getErrorMessage(err));
     } finally {
       setCreatingStaff(false);
     }
@@ -228,14 +238,6 @@ export default function UsersListPage() {
           )}
 
           <Input
-            label="Full name"
-            value={staffForm.name}
-            onChange={(e) => setStaffForm({ ...staffForm, name: e.target.value })}
-            placeholder="e.g. Mehedi Hasan"
-            required
-          />
-
-          <Input
             label="Phone number"
             type="tel"
             value={staffForm.phone}
@@ -249,7 +251,15 @@ export default function UsersListPage() {
             type="email"
             value={staffForm.email}
             onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })}
-            placeholder="staff@sentinelpay.test"
+            placeholder="staff@sentinelpay.test (optional)"
+          />
+
+          <Input
+            label="Initial password"
+            type="password"
+            value={staffForm.password}
+            onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })}
+            placeholder="At least 8 characters"
             required
           />
 

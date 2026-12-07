@@ -86,9 +86,10 @@ export default function UserDetailPage() {
   };
 
   const handleKycAction = async (newKyc) => {
+    const holderId = user?.holder_id ?? id;
     setKycUpdating(true);
     try {
-      await adminApi.updateKyc(id, newKyc);
+      await adminApi.updateKyc(holderId, newKyc);
       showToast(`KYC status updated to ${newKyc}.`, 'success');
       reload();
     } catch (err) {
@@ -211,7 +212,7 @@ export default function UserDetailPage() {
             </span>
             <div className="flex items-center gap-2">
               <StatusBadge status={user.kyc_status || 'UNVERIFIED'} />
-              {user.kyc_status !== 'VERIFIED' && (
+              {user.holder_id !== null && user.kyc_status !== 'VERIFIED' && (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -222,7 +223,7 @@ export default function UserDetailPage() {
                   <span>Approve KYC</span>
                 </Button>
               )}
-              {user.kyc_status !== 'REJECTED' && (
+              {user.holder_id !== null && user.kyc_status !== 'REJECTED' && (
                 <Button
                   variant="ghost"
                   size="sm"

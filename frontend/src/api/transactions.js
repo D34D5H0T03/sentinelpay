@@ -12,6 +12,26 @@ import {
   calculateFee,
 } from '../lib/money';
 
+function adaptTransaction(tx) {
+  if (!tx) return tx;
+  return {
+    transaction_id: tx.transactionId,
+    reference_no: tx.referenceNo,
+    type_code: tx.type ?? tx.typeCode,
+    status: tx.status,
+    amount: tx.amount,
+    fee_amount: tx.fee ?? tx.feeAmount,
+    failure_reason: tx.failureReason,
+    reversal_of_transaction_id: tx.reversalOfTransactionId ?? null,
+    reversed_by_transaction_id: tx.reversedByTransactionId ?? null,
+    source_ref: tx.sourceRef ?? '—',
+    dest_ref: tx.destRef ?? '—',
+    note: tx.note ?? '',
+    created_at: tx.createdAt,
+    completed_at: tx.completedAt,
+  };
+}
+
 export async function quote({ type, amount }) {
   if (USE_MOCK) {
     await delay(100);
@@ -31,7 +51,17 @@ export async function quote({ type, amount }) {
       total_debit: totalDebit,
     };
   }
-  return request('POST', '/transactions/quote', { type, amount });
+  const params = new URLSearchParams({
+    type,
+    amount: String(amount).trim(),
+  });
+  const res = await request('GET', `/transactions/quote?${params.toString()}`);
+  return {
+    type: res.type,
+    amount: res.amount,
+    fee: res.fee,
+    total_debit: res.total,
+  };
 }
 
 export async function send({ fromWalletId, toWalletNo, amount, note, idempotencyKey }) {
@@ -169,13 +199,14 @@ export async function send({ fromWalletId, toWalletNo, amount, note, idempotency
 
     return txn;
   }
-  return request('POST', '/transactions/send', {
-    fromWalletId,
+  const res = await request('POST', '/transactions/send', {
+    fromWalletId: Number(fromWalletId),
     toWalletNo,
-    amount,
-    note,
+    amount: String(amount).trim(),
+    note: note || undefined,
     idempotencyKey,
   });
+  return adaptTransaction(res);
 }
 
 export async function list(filters = {}) {
@@ -266,7 +297,11 @@ export async function list(filters = {}) {
   Object.entries(filters).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') params.set(k, v);
   });
-  return request('GET', `/transactions?${params.toString()}`);
+  const res = await request('GET', `/transactions?${params.toString()}`);
+  return {
+    ...res,
+    items: (res.items || []).map(adaptTransaction),
+  };
 }
 
 export async function get(id) {
@@ -318,5 +353,22 @@ export async function get(id) {
         : null,
     };
   }
-  return request('GET', `/transactions/${id}`);
+  const tx = await request('GET', `/transactions/${id}`);
+  return {
+    ...adaptTransaction(tx),
+    source_holder: tx.sourceHolder || '—',
+    dest_holder: tx.destHolder || '—',
+    history: (tx.history || []).map((h) => ({
+      id: h.historyId,
+      title: h.fromStatus ? `${h.fromStatus} → ${h.toStatus}` : `Status: ${h.toStatus}`,
+      description: h.reason || '',
+      timestamp: h.changedAt,
+    })),
+    reversal_transaction: tx.reversalTransaction
+      ? {
+          transaction_id: tx.reversalTransaction.transactionId,
+          reference_no: tx.reversalTransaction.referenceNo,
+        }
+      : null,
+  };
 }

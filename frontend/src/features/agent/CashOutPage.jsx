@@ -11,10 +11,11 @@ import StatusBadge from '../../components/ui/StatusBadge';
 import KeyValue, { KeyValueRow } from '../../components/ui/KeyValue';
 import { useAsync } from '../../lib/useAsync';
 import * as agentApi from '../../api/agent';
+import * as txApi from '../../api/transactions';
 import { isValidPhone, isValidAmount } from '../../lib/validators';
 import { getErrorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/format';
-import { calculateFee, addMoney } from '../../lib/money';
+import { addMoney } from '../../lib/money';
 
 export default function CashOutPage() {
   const navigate = useNavigate();
@@ -25,6 +26,8 @@ export default function CashOutPage() {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState('');
   const [amount, setAmount] = useState('');
+  const [quote, setQuote] = useState(null);
+  const [quoting, setQuoting] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null);
@@ -47,8 +50,10 @@ export default function CashOutPage() {
     try {
       const data = await agentApi.lookupCustomer(cleanPhone);
       setCustomer(data);
+      return data;
     } catch (err) {
       setLookupError(getErrorMessage(err));
+      return null;
     } finally {
       setLookupLoading(false);
     }
@@ -73,10 +78,21 @@ export default function CashOutPage() {
   const handleProceedToReview = async (e) => {
     e.preventDefault();
     if (!validate()) return;
-    if (!customer) {
-      await handleLookup(phone);
+    setQuoting(true);
+    try {
+      let verifiedCustomer = customer;
+      if (!verifiedCustomer) {
+        verifiedCustomer = await handleLookup(phone);
+        if (!verifiedCustomer) return;
+      }
+      const quoteRes = await txApi.quote({ type: 'CASH_OUT', amount: amount.trim() });
+      setQuote(quoteRes);
+      setStep(1);
+    } catch (err) {
+      setFormErrors((prev) => ({ ...prev, amount: getErrorMessage(err) }));
+    } finally {
+      setQuoting(false);
     }
-    setStep(1);
   };
 
   const handleConfirmCashOut = async () => {
@@ -102,14 +118,14 @@ export default function CashOutPage() {
     setPhone('');
     setCustomer(null);
     setAmount('');
+    setQuote(null);
     setFormErrors({});
     setResult(null);
     setStep(0);
   };
 
-  // Cash out fee: 1.85% (0.01850)
-  const fee = calculateFee(amount || '0.00', '0.00', 0.01850);
-  const totalCustomerDebit = addMoney(amount || '0.00', fee);
+  const fee = quote?.fee || '0.00';
+  const totalCustomerDebit = quote?.total_debit || addMoney(amount || '0.00', fee);
   const currentFloat = dashData?.float_balance || '0.00';
   const floatAfter = addMoney(currentFloat, amount || '0.00');
 
@@ -191,7 +207,7 @@ export default function CashOutPage() {
             />
 
             <div className="pt-2">
-              <Button type="submit" variant="primary" className="w-full">
+              <Button type="submit" variant="primary" loading={quoting} loadingText="Calculating fee..." className="w-full">
                 Review cash out
               </Button>
             </div>
@@ -254,9 +270,15 @@ export default function CashOutPage() {
               </div>
 
               <KeyValue className="text-left">
-                <KeyValueRow label="Customer" value={`${result.data?.customer_name} (${result.data?.customer_phone})`} />
-                <KeyValueRow label="Fee charged (1.85%)" value={formatMoney(result.data?.fee_amount)} />
-                <KeyValueRow label="Updated float balance" value={formatMoney(result.data?.float_after)} />
+                <KeyValueRow
+                  label="Customer"
+                  value={`${result.data?.customer_name || customer?.name || 'Customer'} (${result.data?.customer_phone || phone})`}
+                />
+                <KeyValueRow label="Fee charged" value={formatMoney(result.data?.fee_amount ?? fee)} />
+                <KeyValueRow
+                  label="Updated float balance"
+                  value={result.data?.float_after != null ? formatMoney(result.data.float_after) : '—'}
+                />
               </KeyValue>
 
               <div className="pt-4 flex justify-center gap-3">
