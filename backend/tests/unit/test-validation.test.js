@@ -8,7 +8,9 @@ import {
   moneyInputSchema,
   optionalDateSchema,
   optionalPositiveIntSchema,
+  passwordSchema,
   phoneSchema,
+  positiveIdSchema,
   walletNoSchema,
 } from "../../src/lib/validation.js";
 
@@ -47,4 +49,17 @@ test("date and optional query helpers normalize empty strings and bounds", () =>
   assert.equal(bounded.parse("20"), 20);
   assert.equal(bounded.safeParse("101").success, false);
   assert.equal(bounded.safeParse("0").success, false);
+});
+
+test("passwordSchema and positiveIdSchema enforce bcrypt byte limits and integer IDs", () => {
+  assert.equal(passwordSchema.safeParse("short7").success, false);
+  assert.equal(passwordSchema.safeParse("ValidPass123!").success, true);
+  assert.equal(passwordSchema.safeParse("a".repeat(73)).success, false);
+  // Multi-byte UTF-8 characters (> 72 bytes even if < 72 chars)
+  assert.equal(passwordSchema.safeParse("৳".repeat(25)).success, false);
+
+  const idSchema = positiveIdSchema("Beneficiary ID");
+  assert.equal(idSchema.parse("7"), 7);
+  assert.equal(idSchema.safeParse("0").success, false);
+  assert.equal(idSchema.safeParse("abc").success, false);
 });

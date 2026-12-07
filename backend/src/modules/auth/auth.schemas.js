@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-// phone regex same as db
-const phoneSchema = z
-  .string()
-  .regex(/^01[3-9][0-9]{8}$/, "Enter a valid Bangladeshi phone number.");
+import { passwordSchema, phoneSchema } from "../../lib/validation.js";
 
 function getDhakaDate() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -38,15 +35,6 @@ function isValidDateOfBirth(value) {
   // MySQL DATE should be a valid date, not a future date.
   return value.slice(0, 4) >= "1000" && value <= getDhakaDate();
 }
-
-// bcrypt has 72 utf-8 byte limit
-const passwordSchema = z
-  .string()
-  .min(8, "Password must contain at least 8 characters.")
-  .refine(
-    (value) => Buffer.byteLength(value, "utf8") <= 72,
-    "Password must not exceed 72 UTF-8 bytes.",
-  );
 
 export const registerSchema = z
   .object({

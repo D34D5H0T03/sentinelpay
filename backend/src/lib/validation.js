@@ -44,6 +44,22 @@ export const idempotencyKeySchema = z
   .trim()
   .uuid("idempotencyKey must be a valid UUID.");
 
+// bcrypt silently truncates inputs longer than 72 UTF-8 bytes.
+export const passwordSchema = z
+  .string()
+  .min(8, "Password must contain at least 8 characters.")
+  .refine(
+    (value) => Buffer.byteLength(value, "utf8") <= 72,
+    "Password must not exceed 72 UTF-8 bytes.",
+  );
+
+export function positiveIdSchema(label = "ID") {
+  return z.coerce
+    .number()
+    .int(`${label} must be an integer.`)
+    .positive(`${label} must be a positive integer.`);
+}
+
 export const optionalDateSchema = z.preprocess(
   emptyToUndefined,
   z

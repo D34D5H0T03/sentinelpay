@@ -3,6 +3,8 @@ import {
   getWalletStatement,
   listMyWallets,
   lookupWallet as lookupWalletByNo,
+  openAdditionalWallet,
+  renameWallet as renameOwnedWallet,
 } from "./wallets.service.js";
 
 // GET /api/wallets
@@ -10,6 +12,13 @@ export async function listWallets(req, res) {
   const wallets = await listMyWallets(req.user);
 
   return res.status(200).json(wallets);
+}
+
+// POST /api/wallets
+export async function openWallet(req, res) {
+  const wallet = await openAdditionalWallet(req.user, req.validated.body);
+
+  return res.status(201).json(wallet);
 }
 
 // GET /api/wallets/lookup?walletNo=
@@ -22,6 +31,17 @@ export async function lookupWallet(req, res) {
 // GET /api/wallets/:id
 export async function getWallet(req, res) {
   const wallet = await getWalletDetail(req.user, req.validated.params.id);
+
+  return res.status(200).json(wallet);
+}
+
+// PATCH /api/wallets/:id
+export async function renameWallet(req, res) {
+  const wallet = await renameOwnedWallet(
+    req.user,
+    req.validated.params.id,
+    req.validated.body,
+  );
 
   return res.status(200).json(wallet);
 }
