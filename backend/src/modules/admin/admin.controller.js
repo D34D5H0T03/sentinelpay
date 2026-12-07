@@ -1,11 +1,23 @@
 import {
   createAdminWalletLimit,
+  createAgent,
+  createStaffUser,
   endAdminWalletLimit,
+  getAdminAgents,
+  getAdminDashboard,
+  getAdminHolders,
+  getAdminTransactions,
+  getAdminUserDetail,
+  getAdminUsers,
   getAdminWalletLimits,
   getAdminWallets,
   loadFloat,
   removeFutureAdminWalletLimit,
+  replaceAdminUserRoles,
+  updateAdminHolderKyc,
+  updateAdminUserStatus,
   updateAdminWalletStatus,
+  updateAgentProfile,
 } from "./admin.service.js";
 
 // POST /api/admin/float-load
@@ -16,6 +28,106 @@ export async function postFloatLoad(req, res) {
   );
 
   return res.status(httpStatus).json(transaction);
+}
+
+// GET /api/admin/dashboard
+export async function dashboard(req, res) {
+  const result = await getAdminDashboard();
+
+  return res.status(200).json(result);
+}
+
+// GET /api/admin/transactions
+export async function listTransactions(req, res) {
+  const result = await getAdminTransactions(req.validated.query);
+
+  return res.status(200).json(result);
+}
+
+// GET /api/admin/users
+export async function listUsers(req, res) {
+  const result = await getAdminUsers(req.validated.query);
+
+  return res.status(200).json(result);
+}
+
+// GET /api/admin/users/:id
+export async function getUser(req, res) {
+  const result = await getAdminUserDetail(req.validated.params.id);
+
+  return res.status(200).json(result);
+}
+
+// POST /api/admin/users
+export async function postUser(req, res) {
+  const created = await createStaffUser(req.user, req.validated.body);
+
+  return res.status(201).json(created);
+}
+
+// PATCH /api/admin/users/:id
+export async function patchUserStatus(req, res) {
+  const updated = await updateAdminUserStatus(
+    req.user,
+    req.validated.params.id,
+    req.validated.body,
+  );
+
+  return res.status(200).json(updated);
+}
+
+// PUT /api/admin/users/:id/roles
+export async function putUserRoles(req, res) {
+  const updated = await replaceAdminUserRoles(
+    req.user,
+    req.validated.params.id,
+    req.validated.body,
+  );
+
+  return res.status(200).json(updated);
+}
+
+// GET /api/admin/holders
+export async function listHolders(req, res) {
+  const result = await getAdminHolders(req.validated.query);
+
+  return res.status(200).json(result);
+}
+
+// PATCH /api/admin/holders/:id/kyc
+export async function patchHolderKyc(req, res) {
+  const updated = await updateAdminHolderKyc(
+    req.user,
+    req.validated.params.id,
+    req.validated.body,
+  );
+
+  return res.status(200).json(updated);
+}
+
+// GET /api/admin/agents
+export async function listAgents(req, res) {
+  const result = await getAdminAgents();
+
+  return res.status(200).json(result);
+}
+
+// POST /api/admin/agents
+export async function postAgent(req, res) {
+  const created = await createAgent(req.user, req.validated.body);
+
+  return res.status(201).json(created);
+}
+
+// PATCH /api/admin/agents/:id
+export async function patchAgent(req, res) {
+  const updated = await updateAgentProfile(
+    req.user,
+    req.validated.params.id,
+    req.validated.body,
+  );
+
+  return res.status(200).json(updated);
 }
 
 // GET /api/admin/wallets
