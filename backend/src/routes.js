@@ -8,11 +8,13 @@ import transactionsRoutes from './modules/transactions/transactions.routes.js';
 import agentRoutes from './modules/agent/agent.routes.js';
 import adminRoutes from './modules/admin/admin.routes.js';
 import beneficiariesRoutes from './modules/beneficiaries/beneficiaries.routes.js';
+import usersRoutes from './modules/users/users.routes.js';
 
 const router = Router();
 
 router.use(healthRoutes);
 router.use('/auth', authRoutes);
+router.use('/me', usersRoutes);
 router.use('/reference', referenceRoutes);
 router.use('/wallets', walletsRoutes);
 router.use('/transactions', transactionsRoutes);

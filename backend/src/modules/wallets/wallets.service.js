@@ -1,5 +1,13 @@
+import crypto from "node:crypto";
+
 import { db } from "../../config/db.js";
-import { LIMIT_TYPES, ROLES } from "../../lib/constants.js";
+import { withTransaction } from "../../db/withTransaction.js";
+import {
+  LIMIT_TYPES,
+  ROLES,
+  WALLET_STATUSES,
+  WALLET_TYPES,
+} from "../../lib/constants.js";
 import { AppError } from "../../lib/errors.js";
 import { maskName } from "../../lib/format.js";
 import {
@@ -18,8 +26,12 @@ import {
   findWalletById,
   findWalletByNo as findWalletByNoRepo,
   findWalletLookupByNo,
+  findWalletTypeIdByCode,
   findWalletsByHolderId,
+  insertDefaultWalletLimits,
+  insertWallet,
   listWalletStatement,
+  updateWalletLabel,
 } from "./wallets.repository.js";
 
 function buildLimitSummary(activeLimits, usage) {
@@ -191,4 +203,93 @@ export async function lookupWallet(walletNo, conn = db) {
     walletType: wallet.walletType,
     maskedName: maskName(wallet.fullName),
   };
+}
+
+function formatWalletListItem(wallet) {
+  return {
+    walletId: wallet.walletId,
+    holderId: wallet.holderId,
+    walletNo: wallet.walletNo,
+    label: wallet.label,
+    status: wallet.status,
+    walletType: wallet.walletType,
+    openedAt: wallet.openedAt,
+    balance: wallet.balance,
+  };
+}
+
+function generateExtraWalletNo() {
+  return `W${crypto.randomInt(10000000, 100000000)}`;
+}
+
+// Reusable inside-transaction helper to create a personal wallet and its default limits.
+export async function openPersonalWallet(conn, { holderId, walletNo, label }) {
+  const walletTypeId = await findWalletTypeIdByCode(conn, WALLET_TYPES.PERSONAL);
+
+  if (!walletTypeId) {
+    throw new Error("Required PERSONAL wallet type is missing.");
+  }
+
+  const walletId = await insertWallet(conn, {
+    holderId,
+    walletTypeId,
+    walletNo,
+    label,
+  });
+
+  await insertDefaultWalletLimits(conn, walletId);
+
+  return walletId;
+}
+
+// Open an additional PERSONAL wallet (W + 8 digits) for the authenticated customer.
+export async function openAdditionalWallet(user, { label }) {
+  const holderId = user?.holder?.id;
+  if (!holderId) {
+    throw new AppError("FORBIDDEN");
+  }
+
+  const walletId = await withTransaction(async (conn) => {
+    const maxAttempts = 5;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const walletNo = generateExtraWalletNo();
+
+      try {
+        return await openPersonalWallet(conn, {
+          holderId,
+          walletNo,
+          label,
+        });
+      } catch (error) {
+        if (error.code === "ER_DUP_ENTRY" && attempt < maxAttempts) {
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    throw new AppError("CONFLICT", {
+      message: "Could not allocate a unique wallet number. Please try again.",
+    });
+  });
+
+  const created = await findWalletById(db, walletId);
+  return formatWalletListItem(created);
+}
+
+// Rename an owned wallet's label (CLOSED wallets cannot be modified).
+export async function renameWallet(user, walletId, { label }) {
+  const wallet = await getOwnedWallet(user, walletId);
+
+  if (wallet.status === WALLET_STATUSES.CLOSED) {
+    throw new AppError("SOURCE_WALLET_NOT_ACTIVE", {
+      message: "Closed wallets cannot be renamed.",
+    });
+  }
+
+  await updateWalletLabel(db, { walletId, label });
+
+  const updated = await findWalletById(db, walletId);
+  return formatWalletListItem(updated);
 }

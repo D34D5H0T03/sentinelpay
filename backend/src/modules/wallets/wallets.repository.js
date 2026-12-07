@@ -365,3 +365,55 @@ export async function listWalletStatement(
 
   return { items, total };
 }
+
+// Look up wallet type ID by unique code (e.g., PERSONAL).
+export async function findWalletTypeIdByCode(executor, code) {
+  const [rows] = await executor.execute(
+    `SELECT wallet_type_id
+     FROM wallet_types
+     WHERE code = ?
+     LIMIT 1`,
+    [code],
+  );
+
+  return rows.length > 0 ? Number(rows[0].wallet_type_id) : null;
+}
+
+// Create a wallet row (trg_wallets_ai automatically creates its ledger account).
+export async function insertWallet(
+  executor,
+  { holderId, walletTypeId, walletNo, label },
+) {
+  const [result] = await executor.execute(
+    `INSERT INTO wallets (holder_id, wallet_type_id, wallet_no, label)
+     VALUES (?, ?, ?, ?)`,
+    [holderId, walletTypeId, walletNo, label],
+  );
+
+  return Number(result.insertId);
+}
+
+// Apply standard initial PER_TXN, DAILY, and MONTHLY limits to a newly opened wallet.
+export async function insertDefaultWalletLimits(executor, walletId) {
+  await executor.execute(
+    `INSERT INTO wallet_limits
+       (wallet_id, limit_type, effective_from, max_amount)
+     VALUES
+       (?, 'PER_TXN', CURDATE(), 25000.00),
+       (?, 'DAILY',   CURDATE(), 50000.00),
+       (?, 'MONTHLY', CURDATE(), 200000.00)`,
+    [walletId, walletId, walletId],
+  );
+}
+
+// Rename a wallet's display label.
+export async function updateWalletLabel(executor, { walletId, label }) {
+  const [result] = await executor.execute(
+    `UPDATE wallets
+     SET label = ?
+     WHERE wallet_id = ?`,
+    [label, walletId],
+  );
+
+  return result.affectedRows;
+}

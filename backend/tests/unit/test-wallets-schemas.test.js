@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  walletIdParamsSchema,
   lookupWalletQuerySchema,
+  openWalletSchema,
+  renameWalletSchema,
+  walletIdParamsSchema,
   walletStatementQuerySchema,
 } from "../../src/modules/wallets/wallets.schemas.js";
 
@@ -62,6 +64,24 @@ test("walletStatementQuerySchema validates dates, ranges, and pagination bounds"
   );
   assert.equal(
     walletStatementQuerySchema.safeParse({ pageSize: "101" }).success,
+    false,
+  );
+});
+
+test("openWalletSchema and renameWalletSchema validate labels and strict keys", () => {
+  assert.deepEqual(openWalletSchema.parse({ label: "  Savings  " }), {
+    label: "Savings",
+  });
+  assert.deepEqual(renameWalletSchema.parse({ label: " Travel Fund " }), {
+    label: "Travel Fund",
+  });
+  assert.equal(openWalletSchema.safeParse({ label: "   " }).success, false);
+  assert.equal(
+    renameWalletSchema.safeParse({ label: "a".repeat(51) }).success,
+    false,
+  );
+  assert.equal(
+    openWalletSchema.safeParse({ label: "Savings", extra: true }).success,
     false,
   );
 });
