@@ -41,6 +41,7 @@ export async function listAuditLogs(query, conn = db) {
   const { items, total } = await listAuditLogsRepo(conn, {
     action: query.action,
     entityType: query.entityType,
+    entityId: query.entityId,
     actorUserId: query.actorUserId,
     from: query.from,
     to: query.to,

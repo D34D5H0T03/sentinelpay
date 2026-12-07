@@ -16,6 +16,7 @@ export const listAuditLogsQuerySchema = z
       emptyToUndefined,
       z.string().trim().max(50, "Entity type filter is too long.").optional(),
     ),
+    entityId: optionalPositiveIntSchema(),
     actorUserId: optionalPositiveIntSchema(),
     from: optionalDateSchema,
     to: optionalDateSchema,

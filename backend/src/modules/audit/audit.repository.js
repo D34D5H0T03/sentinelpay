@@ -69,7 +69,7 @@ export async function insertAuditLog(
 // Paginated audit log query for admin and auditor inspection.
 export async function listAuditLogs(
   executor,
-  { action, entityType, actorUserId, from, to, search, pageSize, offset },
+  { action, entityType, entityId, actorUserId, from, to, search, pageSize, offset },
 ) {
   const conditions = ["1 = 1"];
   const params = [];
@@ -82,6 +82,11 @@ export async function listAuditLogs(
   if (entityType) {
     conditions.push("al.entity_type = ?");
     params.push(entityType);
+  }
+
+  if (entityId) {
+    conditions.push("al.entity_id = ?");
+    params.push(entityId);
   }
 
   if (actorUserId) {

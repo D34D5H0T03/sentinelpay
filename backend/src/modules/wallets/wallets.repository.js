@@ -417,3 +417,250 @@ export async function updateWalletLabel(executor, { walletId, label }) {
 
   return result.affectedRows;
 }
+
+function escapeLikePattern(value) {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+// Paginated admin wallet search across all holders.
+export async function listWalletsForAdmin(
+  executor,
+  { status, walletType, search, pageSize, offset },
+) {
+  const conditions = ["1 = 1"];
+  const params = [];
+
+  if (status) {
+    conditions.push("w.status = ?");
+    params.push(status);
+  }
+
+  if (walletType) {
+    conditions.push("wt.code = ?");
+    params.push(walletType);
+  }
+
+  if (search) {
+    const likePattern = `%${escapeLikePattern(search)}%`;
+    conditions.push(
+      `(w.wallet_no LIKE ? ESCAPE '\\\\'
+        OR w.label LIKE ? ESCAPE '\\\\'
+        OR h.full_name LIKE ? ESCAPE '\\\\'
+        OR u.phone LIKE ? ESCAPE '\\\\')`,
+    );
+    params.push(likePattern, likePattern, likePattern, likePattern);
+  }
+
+  const whereClause = conditions.join(" AND ");
+
+  const fromAndJoins = `
+    FROM wallets w
+    JOIN wallet_types wt
+      ON wt.wallet_type_id = w.wallet_type_id
+    JOIN v_wallet_balances vb
+      ON vb.wallet_id = w.wallet_id
+    JOIN account_holders h
+      ON h.holder_id = w.holder_id
+    JOIN app_users u
+      ON u.user_id = h.user_id
+  `;
+
+  const [countRows] = await executor.execute(
+    `SELECT COUNT(*) AS total
+     ${fromAndJoins}
+     WHERE ${whereClause}`,
+    params,
+  );
+
+  const total = Number(countRows[0].total);
+
+  if (total === 0) {
+    return { items: [], total: 0 };
+  }
+
+  const [rows] = await executor.execute(
+    `SELECT
+       w.wallet_id,
+       w.holder_id,
+       w.wallet_no,
+       w.label,
+       wt.code AS wallet_type,
+       w.status,
+       w.opened_at,
+       w.closed_at,
+       h.full_name AS holder_name,
+       u.phone AS holder_phone,
+       vb.balance
+     ${fromAndJoins}
+     WHERE ${whereClause}
+     ORDER BY w.wallet_id DESC
+     LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset],
+  );
+
+  const items = mapRows(rows).map((row) => ({
+    walletId: Number(row.walletId),
+    holderId: Number(row.holderId),
+    walletNo: row.walletNo,
+    label: row.label,
+    walletType: row.walletType,
+    status: row.status,
+    openedAt: row.openedAt,
+    closedAt: row.closedAt,
+    holderName: row.holderName,
+    holderPhone: row.holderPhone,
+    balance: row.balance,
+  }));
+
+  return { items, total };
+}
+
+// Update wallet status (sets closed_at when closing).
+export async function updateWalletStatusRow(executor, { walletId, status }) {
+  if (status === "CLOSED") {
+    await executor.execute(
+      `UPDATE wallets
+       SET status = 'CLOSED',
+           closed_at = COALESCE(closed_at, NOW())
+       WHERE wallet_id = ?`,
+      [walletId],
+    );
+    return;
+  }
+
+  await executor.execute(
+    `UPDATE wallets
+     SET status = ?
+     WHERE wallet_id = ?`,
+    [status, walletId],
+  );
+}
+
+function mapWalletLimitRow(rawRow) {
+  const row = mapRow(rawRow);
+
+  return {
+    walletId: Number(row.walletId),
+    limitType: row.limitType,
+    maxAmount: row.maxAmount,
+    effectiveFrom: row.effectiveFrom,
+    effectiveTo: row.effectiveTo,
+  };
+}
+
+// List all limit rows (past, active, future) for one wallet.
+export async function listAllWalletLimits(executor, walletId) {
+  const [rows] = await executor.execute(
+    `SELECT
+       wallet_id,
+       limit_type,
+       max_amount,
+       DATE_FORMAT(effective_from, '%Y-%m-%d') AS effective_from,
+       DATE_FORMAT(effective_to, '%Y-%m-%d') AS effective_to
+     FROM wallet_limits
+     WHERE wallet_id = ?
+     ORDER BY limit_type ASC, effective_from DESC`,
+    [walletId],
+  );
+
+  return rows.map(mapWalletLimitRow);
+}
+
+export async function findWalletLimitByKey(
+  executor,
+  { walletId, limitType, effectiveFrom },
+) {
+  const [rows] = await executor.execute(
+    `SELECT
+       wallet_id,
+       limit_type,
+       max_amount,
+       DATE_FORMAT(effective_from, '%Y-%m-%d') AS effective_from,
+       DATE_FORMAT(effective_to, '%Y-%m-%d') AS effective_to
+     FROM wallet_limits
+     WHERE wallet_id = ?
+       AND limit_type = ?
+       AND effective_from = ?
+     LIMIT 1`,
+    [walletId, limitType, effectiveFrom],
+  );
+
+  return rows.length === 0 ? null : mapWalletLimitRow(rows[0]);
+}
+
+// Lock limits for (wallet_id, limit_type) and detect overlapping date ranges.
+export async function findOverlappingWalletLimit(
+  executor,
+  { walletId, limitType, effectiveFrom, effectiveTo, excludeFrom = null },
+) {
+  const [rows] = await executor.execute(
+    `SELECT DATE_FORMAT(effective_from, '%Y-%m-%d') AS effective_from
+     FROM wallet_limits
+     WHERE wallet_id = ?
+       AND limit_type = ?
+       AND (? IS NULL OR effective_from <> ?)
+       AND (effective_to IS NULL OR effective_to >= ?)
+       AND (? IS NULL OR effective_from <= ?)
+     LIMIT 1
+     FOR UPDATE`,
+    [
+      walletId,
+      limitType,
+      excludeFrom,
+      excludeFrom,
+      effectiveFrom,
+      effectiveTo,
+      effectiveTo,
+    ],
+  );
+
+  return rows.length > 0 ? rows[0].effective_from : null;
+}
+
+export async function insertWalletLimit(
+  executor,
+  { walletId, limitType, maxAmount, effectiveFrom, effectiveTo },
+) {
+  await executor.execute(
+    `INSERT INTO wallet_limits
+       (wallet_id, limit_type, effective_from, max_amount, effective_to)
+     VALUES (?, ?, ?, ?, ?)`,
+    [walletId, limitType, effectiveFrom, maxAmount, effectiveTo],
+  );
+}
+
+export async function updateWalletLimitEnd(
+  executor,
+  { walletId, limitType, effectiveFrom, effectiveTo },
+) {
+  await executor.execute(
+    `UPDATE wallet_limits
+     SET effective_to = ?
+     WHERE wallet_id = ?
+       AND limit_type = ?
+       AND effective_from = ?`,
+    [effectiveTo, walletId, limitType, effectiveFrom],
+  );
+}
+
+export async function deleteWalletLimitByKey(
+  executor,
+  { walletId, limitType, effectiveFrom },
+) {
+  const [result] = await executor.execute(
+    `DELETE FROM wallet_limits
+     WHERE wallet_id = ?
+       AND limit_type = ?
+       AND effective_from = ?`,
+    [walletId, limitType, effectiveFrom],
+  );
+
+  return result.affectedRows;
+}
+
+export async function getMySqlToday(executor) {
+  const [rows] = await executor.execute(
+    "SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today",
+  );
+  return rows[0].today;
+}
