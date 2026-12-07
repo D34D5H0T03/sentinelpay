@@ -1,33 +1,72 @@
-import express from 'express';
-import morgan from 'morgan';
-import cookieParser from 'cookie-parser';
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { env } from './config/env.js';
+import express from "express";
+import helmet from "helmet";
+import morgan from "morgan";
+import cookieParser from "cookie-parser";
 
-import apiRoutes from './routes.js';
+import { env } from "./config/env.js";
 
-import { notFoundHandler } from './middleware/notFound.js';
-import { errorHandler } from './middleware/errorHandler.js';
+import apiRoutes from "./routes.js";
+
+import { notFoundHandler } from "./middleware/notFound.js";
+import { errorHandler } from "./middleware/errorHandler.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const frontendDistDir = path.resolve(__dirname, "../../frontend/dist");
+const frontendIndexHtml = path.join(frontendDistDir, "index.html");
 
 export function createApp() {
   const app = express();
 
   // Hide unnecessary server-identification header.
-  app.disable('x-powered-by');
+  app.disable("x-powered-by");
 
-  // Log HTTP requests.
+  // Security headers compatible with local HTTP serving and bundled Vite UI assets.
   app.use(
-    morgan(env.nodeEnv === 'production' ? 'combined' : 'dev')
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          "script-src": ["'self'", "'unsafe-inline'"],
+          "img-src": ["'self'", "data:"],
+          "upgrade-insecure-requests": null,
+        },
+      },
+      hsts: env.nodeEnv === "production",
+    }),
   );
 
-  // Parse JSON request bodies.
-  app.use(express.json({ limit: '1mb' }));
+  // Log HTTP requests.
+  app.use(morgan(env.nodeEnv === "production" ? "combined" : "dev"));
+
+  // Parse JSON request bodies with a tight payload limit.
+  app.use(express.json({ limit: "100kb" }));
 
   // Parse incoming cookies.
   app.use(cookieParser());
 
-  // Mount api routes
-  app.use('/api', apiRoutes);
+  // Mount API routes.
+  app.use("/api", apiRoutes);
+
+  // Serve built frontend bundle and SPA GET fallback when frontend/dist exists.
+  if (fs.existsSync(frontendIndexHtml)) {
+    app.use(express.static(frontendDistDir));
+
+    app.use((req, res, next) => {
+      if (
+        req.method !== "GET" ||
+        req.path === "/api" ||
+        req.path.startsWith("/api/")
+      ) {
+        return next();
+      }
+
+      return res.sendFile(frontendIndexHtml);
+    });
+  }
 
   // Handle unmatched routes.
   app.use(notFoundHandler);
