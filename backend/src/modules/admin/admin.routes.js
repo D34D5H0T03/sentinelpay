@@ -22,6 +22,7 @@ import {
   patchWalletStatus,
   postAgent,
   postFloatLoad,
+  postReverseTransaction,
   postUser,
   postWalletLimit,
   putUserRoles,
@@ -31,6 +32,7 @@ import {
   adminAgentIdParamsSchema,
   adminHolderIdParamsSchema,
   adminHoldersQuerySchema,
+  adminTransactionIdParamsSchema,
   adminTransactionsQuerySchema,
   adminUserIdParamsSchema,
   adminUsersQuerySchema,
@@ -42,6 +44,7 @@ import {
   endWalletLimitSchema,
   floatLoadSchema,
   replaceUserRolesSchema,
+  reverseTransactionSchema,
   updateAgentSchema,
   updateHolderKycSchema,
   updateUserStatusSchema,
@@ -127,6 +130,13 @@ router.delete(
   "/wallets/:id/limits/:type/:from",
   validate(deleteWalletLimitParamsSchema, "params"),
   deleteWalletLimit,
+);
+
+router.post(
+  "/transactions/:id/reverse",
+  validate(adminTransactionIdParamsSchema, "params"),
+  validate(reverseTransactionSchema),
+  postReverseTransaction,
 );
 
 export default router;

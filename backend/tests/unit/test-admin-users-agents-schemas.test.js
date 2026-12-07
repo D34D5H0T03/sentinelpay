@@ -6,11 +6,13 @@ import {
   adminHolderIdParamsSchema,
   adminHoldersQuerySchema,
   adminTransactionsQuerySchema,
+  adminTransactionIdParamsSchema,
   adminUserIdParamsSchema,
   adminUsersQuerySchema,
   createAgentSchema,
   createStaffUserSchema,
   replaceUserRolesSchema,
+  reverseTransactionSchema,
   updateAgentSchema,
   updateHolderKycSchema,
   updateUserStatusSchema,
@@ -257,6 +259,31 @@ test("adminTransactionsQuerySchema validates enum filters and date ordering", ()
   );
   assert.equal(
     adminTransactionsQuerySchema.safeParse({ type: "WIRE" }).success,
+    false,
+  );
+});
+
+test("adminTransactionIdParamsSchema and reverseTransactionSchema validate reversal inputs", () => {
+  assert.deepEqual(adminTransactionIdParamsSchema.parse({ id: "42" }), {
+    id: 42,
+  });
+  assert.equal(adminTransactionIdParamsSchema.safeParse({ id: "0" }).success, false);
+  assert.equal(
+    adminTransactionIdParamsSchema.safeParse({ id: "bad" }).success,
+    false,
+  );
+
+  assert.deepEqual(
+    reverseTransactionSchema.parse({
+      reason: "  Sent to the wrong number, confirmed by customer  ",
+    }),
+    { reason: "Sent to the wrong number, confirmed by customer" },
+  );
+  assert.equal(reverseTransactionSchema.safeParse({ reason: "bad" }).success, false);
+  assert.equal(reverseTransactionSchema.safeParse({ reason: "    " }).success, false);
+  assert.equal(
+    reverseTransactionSchema.safeParse({ reason: "Valid reason", extra: true })
+      .success,
     false,
   );
 });

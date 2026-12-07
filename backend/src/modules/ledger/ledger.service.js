@@ -1,12 +1,18 @@
 import { db } from "../../config/db.js";
 import { LEDGER_SIDES, TXN_STATUSES } from "../../lib/constants.js";
-import { AppError, POST_TRANSFER_ERROR_CODES } from "../../lib/errors.js";
+import {
+  AppError,
+  POST_TRANSFER_ERROR_CODES,
+  REVERSE_TRANSACTION_ERROR_MAP,
+} from "../../lib/errors.js";
 import { addMoney, isPositiveMoney, normalizeMoney } from "../../lib/money.js";
 
 import {
   callPostTransfer,
+  callReverseTransaction,
   findLedgerJournalByIdOrRef,
   findPostingReceiptByTxnId,
+  findReversalReceiptByTxnId,
   listJournalEntries,
   listLedgerAccounts as listLedgerAccountsRepo,
 } from "./ledger.repository.js";
@@ -95,6 +101,75 @@ export async function postTransfer({
     httpStatus: interpreted.httpStatus,
     isDuplicate: interpreted.isDuplicate,
     transaction: publicReceipt,
+  };
+}
+
+/**
+ * Translate sp_reverse_transaction OUT parameters into either a success
+ * descriptor or a catalogue AppError.
+ */
+export function interpretReverseOutcome(outcome) {
+  if (
+    outcome?.result === TXN_STATUSES.COMPLETED &&
+    outcome?.message === "OK" &&
+    outcome?.reversalTxnId
+  ) {
+    return {
+      httpStatus: 201,
+      reversalTxnId: outcome.reversalTxnId,
+    };
+  }
+
+  const mappedCode = REVERSE_TRANSACTION_ERROR_MAP[outcome?.message];
+  if (mappedCode) {
+    if (outcome.message === "REASON_REQUIRED") {
+      throw new AppError(mappedCode, {
+        message: "Reversal reason is required.",
+        details: [{ field: "reason", message: "Reversal reason is required." }],
+      });
+    }
+
+    if (outcome.message === "ORIGINAL_NOT_FOUND") {
+      throw new AppError(mappedCode, {
+        message: "Transaction was not found.",
+      });
+    }
+
+    throw new AppError(mappedCode);
+  }
+
+  console.error("Unexpected sp_reverse_transaction failure:", outcome);
+  throw new AppError("INTERNAL");
+}
+
+/**
+ * Execute an administrative transaction reversal via sp_reverse_transaction and
+ * return the created reversal confirmation payload.
+ */
+export async function reverseTransactionInLedger({
+  originalTxnId,
+  adminUserId,
+  reason,
+}) {
+  const rawOutcome = await callReverseTransaction({
+    originalTxnId,
+    adminUserId,
+    reason,
+  });
+
+  const interpreted = interpretReverseOutcome(rawOutcome);
+  const reversal = await findReversalReceiptByTxnId(
+    db,
+    interpreted.reversalTxnId,
+  );
+
+  if (!reversal) {
+    throw new AppError("INTERNAL");
+  }
+
+  return {
+    httpStatus: interpreted.httpStatus,
+    reversal,
   };
 }
 
