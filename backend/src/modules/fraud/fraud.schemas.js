@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import {
   ALERT_STATUSES,
+  CASE_OUTCOMES,
+  CASE_STATUSES,
   RISK_RULES,
   RISK_SEVERITIES,
 } from "../../lib/constants.js";
@@ -120,3 +122,90 @@ export const updateAlertSchema = z
       path: ["reason"],
     },
   );
+
+export const caseIdParamsSchema = z
+  .object({
+    id: positiveIdSchema("Case ID"),
+  })
+  .strict();
+
+export const listCasesQuerySchema = z
+  .object({
+    status: z.preprocess(
+      emptyToUndefined,
+      z.enum(Object.values(CASE_STATUSES)).optional(),
+    ),
+    outcome: z.preprocess(
+      emptyToUndefined,
+      z.enum(Object.values(CASE_OUTCOMES)).optional(),
+    ),
+    assignedAnalystId: optionalPositiveIntSchema(),
+    search: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().max(40, "Search term is too long.").optional(),
+    ),
+    page: optionalPositiveIntSchema(),
+    pageSize: optionalPositiveIntSchema(100),
+  })
+  .strict();
+
+export const createCaseSchema = z
+  .object({
+    alertIds: z
+      .array(positiveIdSchema("Alert ID"))
+      .min(1, "Select at least one alert.")
+      .max(50, "Cannot attach more than 50 alerts at once.")
+      .transform((ids) => [...new Set(ids)]),
+    note: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .trim()
+        .min(2, "Note must be at least 2 characters.")
+        .max(1000, "Note is too long.")
+        .optional(),
+    ),
+  })
+  .strict();
+
+export const updateCaseSchema = z
+  .object({
+    assignedAnalystId: z
+      .union([positiveIdSchema("Analyst ID"), z.null()])
+      .optional(),
+    status: z
+      .enum([CASE_STATUSES.OPEN, CASE_STATUSES.INVESTIGATING])
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (body) => body.assignedAnalystId !== undefined || body.status !== undefined,
+    {
+      message: "Provide assignedAnalystId or status to update.",
+    },
+  );
+
+export const addCaseEventSchema = z
+  .object({
+    body: z
+      .string()
+      .trim()
+      .min(2, "Event note must be at least 2 characters.")
+      .max(2000, "Event note is too long."),
+  })
+  .strict();
+
+export const closeCaseSchema = z
+  .object({
+    outcome: z.enum(Object.values(CASE_OUTCOMES)),
+    note: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .trim()
+        .min(2, "Closing note must be at least 2 characters.")
+        .max(1000, "Closing note is too long.")
+        .optional(),
+    ),
+  })
+  .strict();

@@ -2,10 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  addCaseEventSchema,
   alertIdParamsSchema,
+  caseIdParamsSchema,
+  closeCaseSchema,
+  createCaseSchema,
   listAlertsQuerySchema,
+  listCasesQuerySchema,
   runFraudRulesSchema,
   updateAlertSchema,
+  updateCaseSchema,
 } from "../../src/modules/fraud/fraud.schemas.js";
 
 test("runFraudRulesSchema handles undefined body, valid asOf formats, and strict keys", () => {
@@ -81,4 +87,68 @@ test("updateAlertSchema enforces DISMISSED reason requirement and blocks OPEN/IN
   );
   assert.equal(updateAlertSchema.safeParse({ status: "IN_CASE" }).success, false);
   assert.equal(updateAlertSchema.safeParse({ status: "OPEN" }).success, false);
+});
+
+test("case schemas validate case IDs, queries, alert deduplication, updates, events, and closing", () => {
+  assert.deepEqual(caseIdParamsSchema.parse({ id: "14" }), { id: 14 });
+  assert.equal(caseIdParamsSchema.safeParse({ id: "0" }).success, false);
+
+  assert.deepEqual(
+    listCasesQuerySchema.parse({
+      status: "OPEN",
+      outcome: "",
+      assignedAnalystId: "2",
+      search: " CASE-2026 ",
+      page: "1",
+      pageSize: "20",
+    }),
+    {
+      status: "OPEN",
+      outcome: undefined,
+      assignedAnalystId: 2,
+      search: "CASE-2026",
+      page: 1,
+      pageSize: 20,
+    },
+  );
+
+  assert.deepEqual(
+    createCaseSchema.parse({
+      alertIds: ["7", 10, 7],
+      note: "  Clustered velocity burst  ",
+    }),
+    {
+      alertIds: [7, 10],
+      note: "Clustered velocity burst",
+    },
+  );
+  assert.equal(createCaseSchema.safeParse({ alertIds: [] }).success, false);
+
+  assert.deepEqual(
+    updateCaseSchema.parse({ assignedAnalystId: "2", status: "INVESTIGATING" }),
+    { assignedAnalystId: 2, status: "INVESTIGATING" },
+  );
+  assert.deepEqual(updateCaseSchema.parse({ assignedAnalystId: null }), {
+    assignedAnalystId: null,
+  });
+  assert.equal(updateCaseSchema.safeParse({ status: "CLOSED" }).success, false);
+  assert.equal(updateCaseSchema.safeParse({}).success, false);
+
+  assert.deepEqual(
+    addCaseEventSchema.parse({ body: "  Contacted agent outlet for confirmation.  " }),
+    { body: "Contacted agent outlet for confirmation." },
+  );
+  assert.equal(addCaseEventSchema.safeParse({ body: "x" }).success, false);
+
+  assert.deepEqual(
+    closeCaseSchema.parse({
+      outcome: "CONFIRMED_FRAUD",
+      note: "  Confirmed ring activity  ",
+    }),
+    {
+      outcome: "CONFIRMED_FRAUD",
+      note: "Confirmed ring activity",
+    },
+  );
+  assert.equal(closeCaseSchema.safeParse({ outcome: "DISMISSED" }).success, false);
 });

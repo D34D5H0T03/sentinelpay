@@ -12,6 +12,8 @@ const CATALOG = Object.freeze({
 
   CONFLICT: [409, "This conflicts with existing data."],
 
+  CASE_ALREADY_CLOSED: [409, "This case has already been closed."],
+
   ALREADY_REVERSED: [409, "This transaction has already been reversed."],
 
   INSUFFICIENT_FUNDS: [422, "Not enough balance in this wallet."],
