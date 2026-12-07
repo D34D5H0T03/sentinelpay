@@ -34,43 +34,35 @@ export async function findWalletsByHolderId(executor, holderId) {
   }));
 }
 
-// Fetch full detail for one wallet, including derived balance and holder summary.
-export async function findWalletById(executor, walletId) {
-  const [rows] = await executor.execute(
-    `SELECT
-       w.wallet_id,
-       w.holder_id,
-       w.wallet_no,
-       w.label,
-       w.status,
-       wt.code AS wallet_type,
-       w.opened_at,
-       w.closed_at,
-       vb.balance,
-       h.holder_type,
-       h.full_name,
-       h.kyc_status,
-       u.user_id,
-       u.phone
-     FROM wallets w
-     JOIN wallet_types wt
-       ON wt.wallet_type_id = w.wallet_type_id
-     JOIN v_wallet_balances vb
-       ON vb.wallet_id = w.wallet_id
-     JOIN account_holders h
-       ON h.holder_id = w.holder_id
-     JOIN app_users u
-       ON u.user_id = h.user_id
-     WHERE w.wallet_id = ?
-     LIMIT 1`,
-    [walletId],
-  );
+const WALLET_DETAIL_QUERY = `
+  SELECT
+    w.wallet_id,
+    w.holder_id,
+    w.wallet_no,
+    w.label,
+    w.status,
+    wt.code AS wallet_type,
+    w.opened_at,
+    w.closed_at,
+    vb.balance,
+    h.holder_type,
+    h.full_name,
+    h.kyc_status,
+    u.user_id,
+    u.phone
+  FROM wallets w
+  JOIN wallet_types wt
+    ON wt.wallet_type_id = w.wallet_type_id
+  JOIN v_wallet_balances vb
+    ON vb.wallet_id = w.wallet_id
+  JOIN account_holders h
+    ON h.holder_id = w.holder_id
+  JOIN app_users u
+    ON u.user_id = h.user_id
+`;
 
-  if (rows.length === 0) {
-    return null;
-  }
-
-  const row = mapRow(rows[0]);
+function mapWalletDetailRow(rawRow) {
+  const row = mapRow(rawRow);
 
   return {
     walletId: Number(row.walletId),
@@ -90,6 +82,119 @@ export async function findWalletById(executor, walletId) {
       phone: row.phone,
       kycStatus: row.kycStatus,
     },
+  };
+}
+
+// Fetch full detail for one wallet by ID, including derived balance and holder summary.
+export async function findWalletById(executor, walletId) {
+  const [rows] = await executor.execute(
+    `${WALLET_DETAIL_QUERY}
+     WHERE w.wallet_id = ?
+     LIMIT 1`,
+    [walletId],
+  );
+
+  return rows.length === 0 ? null : mapWalletDetailRow(rows[0]);
+}
+
+// Fetch full detail for one wallet by wallet number (used by admin float-load).
+export async function findWalletByNo(executor, walletNo) {
+  const [rows] = await executor.execute(
+    `${WALLET_DETAIL_QUERY}
+     WHERE w.wallet_no = ?
+     LIMIT 1`,
+    [walletNo],
+  );
+
+  return rows.length === 0 ? null : mapWalletDetailRow(rows[0]);
+}
+
+// Resolve a CUSTOMER holder by phone and pick their first ACTIVE PERSONAL wallet
+// (falling back to their first PERSONAL wallet if none are ACTIVE so sp_post_transfer
+// records the business failure cleanly).
+export async function findPrimaryCustomerWalletByPhone(executor, phone) {
+  const [rows] = await executor.execute(
+    `SELECT
+       u.user_id,
+       u.phone,
+       h.holder_id,
+       h.full_name,
+       h.kyc_status,
+       w.wallet_id,
+       w.wallet_no,
+       w.status AS wallet_status
+     FROM app_users u
+     JOIN account_holders h
+       ON h.user_id = u.user_id
+      AND h.holder_type = 'CUSTOMER'
+     JOIN wallets w
+       ON w.holder_id = h.holder_id
+     JOIN wallet_types wt
+       ON wt.wallet_type_id = w.wallet_type_id
+      AND wt.code = 'PERSONAL'
+     WHERE u.phone = ?
+     ORDER BY (w.status = 'ACTIVE') DESC, w.wallet_id ASC
+     LIMIT 1`,
+    [phone],
+  );
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  const row = mapRow(rows[0]);
+
+  return {
+    userId: Number(row.userId),
+    phone: row.phone,
+    holderId: Number(row.holderId),
+    fullName: row.fullName,
+    kycStatus: row.kycStatus,
+    walletId: Number(row.walletId),
+    walletNo: row.walletNo,
+    walletStatus: row.walletStatus,
+  };
+}
+
+// Resolve an agent holder's AGENT_FLOAT wallet with its derived balance.
+export async function findAgentFloatWalletByHolderId(executor, holderId) {
+  const [rows] = await executor.execute(
+    `SELECT
+       w.wallet_id,
+       w.holder_id,
+       w.wallet_no,
+       w.label,
+       w.status,
+       wt.code AS wallet_type,
+       w.opened_at,
+       vb.balance
+     FROM wallets w
+     JOIN wallet_types wt
+       ON wt.wallet_type_id = w.wallet_type_id
+      AND wt.code = 'AGENT_FLOAT'
+     JOIN v_wallet_balances vb
+       ON vb.wallet_id = w.wallet_id
+     WHERE w.holder_id = ?
+     ORDER BY (w.status = 'ACTIVE') DESC, w.wallet_id ASC
+     LIMIT 1`,
+    [holderId],
+  );
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  const row = mapRow(rows[0]);
+
+  return {
+    walletId: Number(row.walletId),
+    holderId: Number(row.holderId),
+    walletNo: row.walletNo,
+    label: row.label,
+    status: row.status,
+    walletType: row.walletType,
+    openedAt: row.openedAt,
+    balance: row.balance,
   };
 }
 

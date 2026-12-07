@@ -1,5 +1,5 @@
 import { db } from "../../config/db.js";
-import { LIMIT_TYPES } from "../../lib/constants.js";
+import { LIMIT_TYPES, ROLES } from "../../lib/constants.js";
 import { AppError } from "../../lib/errors.js";
 import { maskName } from "../../lib/format.js";
 import {
@@ -8,13 +8,15 @@ import {
   subtractMoney,
   toPaisa,
 } from "../../lib/money.js";
-import { assertWalletReadableBy } from "../../lib/ownership.js";
 import { buildPagination, getPagination } from "../../lib/pagination.js";
 
 import {
   findActiveWalletLimits,
+  findAgentFloatWalletByHolderId,
   findOutgoingLimitUsage,
+  findPrimaryCustomerWalletByPhone as findPrimaryCustomerWalletByPhoneRepo,
   findWalletById,
+  findWalletByNo as findWalletByNoRepo,
   findWalletLookupByNo,
   findWalletsByHolderId,
   listWalletStatement,
@@ -64,24 +66,80 @@ function buildLimitSummary(activeLimits, usage) {
   };
 }
 
+/**
+ * Load a wallet and verify it belongs to the authenticated holder.
+ * Returns 404 (not 403) when owned by someone else so IDs cannot be probed.
+ */
+export async function getOwnedWallet(user, walletId, conn = db) {
+  const wallet = await findWalletById(conn, walletId);
+  const userHolderId = user?.holder?.id;
+
+  if (!wallet || !userHolderId || Number(wallet.holderId) !== Number(userHolderId)) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  return wallet;
+}
+
+/**
+ * Load a wallet and verify the caller can read it (owner, ADMIN, or AUDITOR).
+ * Returns 404 when missing or inaccessible.
+ */
+export async function getReadableWallet(user, walletId, conn = db) {
+  const wallet = await findWalletById(conn, walletId);
+
+  if (!wallet) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  const isStaffReader =
+    Array.isArray(user?.roles) &&
+    (user.roles.includes(ROLES.ADMIN) || user.roles.includes(ROLES.AUDITOR));
+
+  if (isStaffReader) {
+    return wallet;
+  }
+
+  const userHolderId = user?.holder?.id;
+  if (!userHolderId || Number(wallet.holderId) !== Number(userHolderId)) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  return wallet;
+}
+
+// Public service lookup by wallet number for sibling modules (e.g., admin float load).
+export async function findWalletByNo(walletNo, conn = db) {
+  return findWalletByNoRepo(conn, walletNo);
+}
+
+// Public service lookup for a customer's primary personal wallet by phone (used by agent).
+export async function findPrimaryCustomerWalletByPhone(phone, conn = db) {
+  return findPrimaryCustomerWalletByPhoneRepo(conn, phone);
+}
+
+// Public service lookup for an agent's float wallet by holder ID (used by agent).
+export async function findAgentFloatWallet(holderId, conn = db) {
+  return findAgentFloatWalletByHolderId(conn, holderId);
+}
+
 // List wallets owned by the currently authenticated customer.
-export async function listMyWallets(user) {
+export async function listMyWallets(user, conn = db) {
   const holderId = user?.holder?.id;
   if (!holderId) {
     return [];
   }
 
-  return findWalletsByHolderId(db, holderId);
+  return findWalletsByHolderId(conn, holderId);
 }
 
 // Return wallet details, holder summary, and active limit usage/remaining amounts.
-export async function getWalletDetail(user, walletId) {
-  const wallet = await findWalletById(db, walletId);
-  assertWalletReadableBy(wallet, user);
+export async function getWalletDetail(user, walletId, conn = db) {
+  const wallet = await getReadableWallet(user, walletId, conn);
 
   const [activeLimits, usage] = await Promise.all([
-    findActiveWalletLimits(db, walletId),
-    findOutgoingLimitUsage(db, walletId),
+    findActiveWalletLimits(conn, walletId),
+    findOutgoingLimitUsage(conn, walletId),
   ]);
 
   return {
@@ -101,13 +159,12 @@ export async function getWalletDetail(user, walletId) {
 }
 
 // Return paginated ledger statement rows with full-history running balances.
-export async function getWalletStatement(user, walletId, query) {
-  const wallet = await findWalletById(db, walletId);
-  assertWalletReadableBy(wallet, user);
+export async function getWalletStatement(user, walletId, query, conn = db) {
+  const wallet = await getReadableWallet(user, walletId, conn);
 
   const { page, pageSize, offset } = getPagination(query);
 
-  const { items, total } = await listWalletStatement(db, wallet.walletNo, {
+  const { items, total } = await listWalletStatement(conn, wallet.walletNo, {
     from: query.from,
     to: query.to,
     pageSize,
@@ -118,8 +175,8 @@ export async function getWalletStatement(user, walletId, query) {
 }
 
 // Look up a recipient wallet by number, returning only status and masked holder name.
-export async function lookupWallet(walletNo) {
-  const wallet = await findWalletLookupByNo(db, walletNo);
+export async function lookupWallet(walletNo, conn = db) {
+  const wallet = await findWalletLookupByNo(conn, walletNo);
 
   if (!wallet) {
     throw new AppError("NOT_FOUND", {

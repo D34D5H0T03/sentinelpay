@@ -1,4 +1,3 @@
-import { executePostTransfer } from "../../db/postTransfer.js";
 import { mapRow, mapRows } from "../../lib/case.js";
 
 function escapeLikePattern(value) {
@@ -13,11 +12,6 @@ export async function quoteFee(executor, typeCode, amount) {
   ]);
 
   return rows[0]?.fee ?? "0.00";
-}
-
-// Execute sp_post_transfer on one dedicated connection and read OUT parameters.
-export async function postTransfer(params) {
-  return executePostTransfer(params);
 }
 
 // Fetch one transaction with party references, holder names, and reversal link.

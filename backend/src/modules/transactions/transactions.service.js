@@ -1,77 +1,27 @@
 import { db } from "../../config/db.js";
-import { ROLES, TXN_STATUSES, TXN_TYPES } from "../../lib/constants.js";
-import { AppError, POST_TRANSFER_ERROR_CODES } from "../../lib/errors.js";
+import { ROLES, TXN_TYPES } from "../../lib/constants.js";
+import { AppError } from "../../lib/errors.js";
 import { addMoney, isPositiveMoney, normalizeMoney } from "../../lib/money.js";
-import { assertWalletOwnedBy, hasAnyRole } from "../../lib/ownership.js";
 import { buildPagination, getPagination } from "../../lib/pagination.js";
 
-import { findWalletById } from "../wallets/wallets.repository.js";
+import { postTransfer } from "../ledger/ledger.service.js";
+import { getOwnedWallet } from "../wallets/wallets.service.js";
 import {
   findTransactionById,
   findTransactionStatusHistory,
   isAnyWalletAlerted,
   listTransactionsForCustomer,
-  postTransfer,
   quoteFee,
 } from "./transactions.repository.js";
 
-function formatSendReceipt(txn) {
-  return {
-    transactionId: txn.transactionId,
-    referenceNo: txn.referenceNo,
-    type: txn.typeCode,
-    status: txn.status,
-    amount: txn.amount,
-    fee: txn.feeAmount,
-    sourceRef: txn.sourceRef,
-    destRef: txn.destRef,
-    note: txn.note,
-    createdAt: txn.createdAt,
-    completedAt: txn.completedAt,
-  };
-}
-
-/**
- * Translate sp_post_transfer OUT parameters into either a success descriptor
- * or a catalogue AppError without leaking raw MySQL messages.
- */
-export function interpretPostTransferOutcome(outcome) {
-  if (
-    outcome?.result === TXN_STATUSES.COMPLETED &&
-    outcome?.message === "OK"
-  ) {
-    return {
-      isDuplicate: false,
-      httpStatus: 201,
-      txnId: outcome.txnId,
-    };
-  }
-
-  if (outcome?.message === "DUPLICATE_REQUEST" && outcome?.txnId) {
-    return {
-      isDuplicate: true,
-      httpStatus: 200,
-      txnId: outcome.txnId,
-      result: outcome.result,
-    };
-  }
-
-  if (POST_TRANSFER_ERROR_CODES.has(outcome?.message)) {
-    throw new AppError(outcome.message);
-  }
-
-  console.error("Unexpected sp_post_transfer failure:", outcome);
-  throw new AppError("INTERNAL");
-}
-
 // Preview the fee and total debit for a transaction type and amount.
-export async function quoteTransfer({ type, amount }) {
+export async function quoteTransfer({ type, amount }, conn = db) {
   if (!isPositiveMoney(amount)) {
     throw new AppError("INVALID_AMOUNT");
   }
 
   const normalizedAmount = normalizeMoney(amount);
-  const fee = await quoteFee(db, type, normalizedAmount);
+  const fee = await quoteFee(conn, type, normalizedAmount);
   const total = addMoney(normalizedAmount, fee);
 
   return {
@@ -82,65 +32,37 @@ export async function quoteTransfer({ type, amount }) {
   };
 }
 
-// Execute a customer-initiated wallet-to-wallet transfer via sp_post_transfer.
+// Execute a customer-initiated wallet-to-wallet transfer via wallets + ledger services.
 export async function sendMoney(user, payload) {
-  if (!isPositiveMoney(payload.amount)) {
-    throw new AppError("INVALID_AMOUNT");
-  }
+  const sourceWallet = await getOwnedWallet(user, payload.fromWalletId);
 
-  const normalizedAmount = normalizeMoney(payload.amount);
-
-  // sp_post_transfer trusts its caller, so ownership must be enforced here.
-  const sourceWallet = await findWalletById(db, payload.fromWalletId);
-  assertWalletOwnedBy(sourceWallet, user);
-
-  const rawOutcome = await postTransfer({
-    typeCode: TXN_TYPES.SEND_MONEY,
+  const { httpStatus, transaction } = await postTransfer({
+    type: TXN_TYPES.SEND_MONEY,
     userId: user.id,
     idempotencyKey: payload.idempotencyKey,
     sourceRef: sourceWallet.walletNo,
     destRef: payload.toWalletNo,
-    amount: normalizedAmount,
+    amount: payload.amount,
     note: payload.note ?? null,
   });
 
-  const interpreted = interpretPostTransferOutcome(rawOutcome);
-  const transaction = await findTransactionById(db, interpreted.txnId);
-
-  if (!transaction) {
-    throw new AppError("INTERNAL");
-  }
-
-  // If the original idempotent attempt failed, return the same business error.
-  if (
-    interpreted.isDuplicate &&
-    transaction.status === TXN_STATUSES.FAILED
-  ) {
-    if (POST_TRANSFER_ERROR_CODES.has(transaction.failureReason)) {
-      throw new AppError(transaction.failureReason);
-    }
-
-    throw new AppError("INTERNAL");
-  }
-
   return {
-    httpStatus: interpreted.httpStatus,
-    transaction: formatSendReceipt(transaction),
+    httpStatus,
+    transaction,
   };
 }
 
 // List transactions belonging to the authenticated customer.
-export async function listMyTransactions(user, query) {
+export async function listMyTransactions(user, query, conn = db) {
   const holderId = user?.holder?.id ?? 0;
 
   if (query.walletId) {
-    const wallet = await findWalletById(db, query.walletId);
-    assertWalletOwnedBy(wallet, user);
+    await getOwnedWallet(user, query.walletId, conn);
   }
 
   const { page, pageSize, offset } = getPagination(query);
 
-  const { items, total } = await listTransactionsForCustomer(db, {
+  const { items, total } = await listTransactionsForCustomer(conn, {
     userId: user.id,
     holderId,
     walletId: query.walletId,
@@ -157,14 +79,16 @@ export async function listMyTransactions(user, query) {
 }
 
 // Return a single transaction receipt with status history after verifying access.
-export async function getTransactionReceipt(user, transactionId) {
-  const txn = await findTransactionById(db, transactionId);
+export async function getTransactionReceipt(user, transactionId, conn = db) {
+  const txn = await findTransactionById(conn, transactionId);
 
   if (!txn) {
     throw new AppError("NOT_FOUND");
   }
 
-  const isPrivilegedReader = hasAnyRole(user, [ROLES.ADMIN, ROLES.AUDITOR]);
+  const isPrivilegedReader =
+    Array.isArray(user?.roles) &&
+    (user.roles.includes(ROLES.ADMIN) || user.roles.includes(ROLES.AUDITOR));
 
   if (!isPrivilegedReader) {
     const holderId = user?.holder?.id;
@@ -175,11 +99,15 @@ export async function getTransactionReceipt(user, transactionId) {
         (txn.sourceHolderId === holderId || txn.destHolderId === holderId));
 
     let analystAllowed = false;
-    if (!isParty && hasAnyRole(user, [ROLES.FRAUD_ANALYST])) {
+    if (
+      !isParty &&
+      Array.isArray(user?.roles) &&
+      user.roles.includes(ROLES.FRAUD_ANALYST)
+    ) {
       const partyWalletIds = [txn.sourceWalletId, txn.destWalletId].filter(
         (id) => id !== null,
       );
-      analystAllowed = await isAnyWalletAlerted(db, partyWalletIds);
+      analystAllowed = await isAnyWalletAlerted(conn, partyWalletIds);
     }
 
     if (!isParty && !analystAllowed) {
@@ -187,7 +115,7 @@ export async function getTransactionReceipt(user, transactionId) {
     }
   }
 
-  const history = await findTransactionStatusHistory(db, transactionId);
+  const history = await findTransactionStatusHistory(conn, transactionId);
 
   return {
     transactionId: txn.transactionId,
