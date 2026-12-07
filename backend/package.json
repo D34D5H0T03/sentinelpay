@@ -10,7 +10,8 @@
     "db:check": "node --env-file=.env scripts/check-db.js",
     "dev": "node --env-file=.env --watch src/server.js",
     "start": "node --env-file=.env src/server.js",
-    "seed:users": "node --env-file=.env scripts/seed-users.js"
+    "seed:users": "node --env-file=.env scripts/seed-users.js",
+    "seed:synthetic": "node --env-file=.env scripts/seed-synthetic-data.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
