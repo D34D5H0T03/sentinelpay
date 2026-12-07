@@ -9,6 +9,9 @@ import agentRoutes from './modules/agent/agent.routes.js';
 import adminRoutes from './modules/admin/admin.routes.js';
 import beneficiariesRoutes from './modules/beneficiaries/beneficiaries.routes.js';
 import usersRoutes from './modules/users/users.routes.js';
+import auditRoutes from './modules/audit/audit.routes.js';
+import ledgerRoutes from './modules/ledger/ledger.routes.js';
+import reportsRoutes from './modules/reports/reports.routes.js';
 
 const router = Router();
 
@@ -21,5 +24,8 @@ router.use('/transactions', transactionsRoutes);
 router.use('/agent', agentRoutes);
 router.use('/admin', adminRoutes);
 router.use('/beneficiaries', beneficiariesRoutes);
+router.use('/audit-logs', auditRoutes);
+router.use('/ledger', ledgerRoutes);
+router.use('/reports', reportsRoutes);
 
 export default router;
