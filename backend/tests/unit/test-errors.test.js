@@ -44,6 +44,7 @@ test("REVERSE_TRANSACTION_ERROR_MAP maps every reversal error code in CATALOG", 
   }
 
   assert.equal(new AppError("ALREADY_REVERSED").status, 409);
+  assert.equal(new AppError("CASE_ALREADY_CLOSED").status, 409);
   assert.equal(new AppError("NOT_REVERSIBLE").status, 422);
   assert.equal(new AppError("REVERSAL_INSUFFICIENT_FUNDS").status, 422);
 });

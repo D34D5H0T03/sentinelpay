@@ -14,6 +14,7 @@ import ledgerRoutes from './modules/ledger/ledger.routes.js';
 import reportsRoutes from './modules/reports/reports.routes.js';
 import feeRuleRoutes from './modules/fees/fees.routes.js';
 import riskRuleRoutes from './modules/risk-rules/risk-rules.routes.js';
+import fraudRoutes from './modules/fraud/fraud.routes.js';
 
 const router = Router();
 
@@ -31,5 +32,6 @@ router.use('/audit-logs', auditRoutes);
 router.use('/ledger', ledgerRoutes);
 router.use('/reports', reportsRoutes);
 router.use('/risk-rules', riskRuleRoutes);
+router.use('/fraud', fraudRoutes);
 
 export default router;
