@@ -12,6 +12,8 @@ import usersRoutes from './modules/users/users.routes.js';
 import auditRoutes from './modules/audit/audit.routes.js';
 import ledgerRoutes from './modules/ledger/ledger.routes.js';
 import reportsRoutes from './modules/reports/reports.routes.js';
+import feeRuleRoutes from './modules/fees/fees.routes.js';
+import riskRuleRoutes from './modules/risk-rules/risk-rules.routes.js';
 
 const router = Router();
 
@@ -22,10 +24,12 @@ router.use('/reference', referenceRoutes);
 router.use('/wallets', walletsRoutes);
 router.use('/transactions', transactionsRoutes);
 router.use('/agent', agentRoutes);
+router.use('/admin/fee-rules', feeRuleRoutes);
 router.use('/admin', adminRoutes);
 router.use('/beneficiaries', beneficiariesRoutes);
 router.use('/audit-logs', auditRoutes);
 router.use('/ledger', ledgerRoutes);
 router.use('/reports', reportsRoutes);
+router.use('/risk-rules', riskRuleRoutes);
 
 export default router;
