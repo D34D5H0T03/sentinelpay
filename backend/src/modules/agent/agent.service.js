@@ -1,7 +1,7 @@
 import { db } from "../../config/db.js";
 import { TXN_TYPES } from "../../lib/constants.js";
 import { AppError } from "../../lib/errors.js";
-import { maskName } from "../../lib/format.js";
+import { maskName, maskReversalReason } from "../../lib/format.js";
 import { isPositiveMoney } from "../../lib/money.js";
 import { buildPagination, getPagination } from "../../lib/pagination.js";
 
@@ -180,5 +180,10 @@ export async function listAgentHistory(user, query, conn = db) {
     offset,
   });
 
-  return buildPagination(items, page, pageSize, total);
+  const maskedItems = items.map((item) => ({
+    ...item,
+    note: maskReversalReason(item.note, item.typeCode === TXN_TYPES.REVERSAL),
+  }));
+
+  return buildPagination(maskedItems, page, pageSize, total);
 }

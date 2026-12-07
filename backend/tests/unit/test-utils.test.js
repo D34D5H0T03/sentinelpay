@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { toCamelCase, mapRow, mapRows } from "../../src/lib/case.js";
 import { getPagination, buildPagination } from "../../src/lib/pagination.js";
-import { maskName } from "../../src/lib/format.js";
+import { maskName, maskReversalReason, PUBLIC_REVERSAL_REASON } from "../../src/lib/format.js";
 import * as constants from "../../src/lib/constants.js";
 
 test("case helpers convert snake_case keys to camelCase", () => {
@@ -46,6 +46,18 @@ test("maskName obscures personal names while preserving two-char prefixes", () =
   assert.equal(maskName("A"), "A***");
   assert.equal(maskName("   "), "");
   assert.equal(maskName(null), "");
+});
+
+test("maskReversalReason hides internal reversal notes from non-privileged callers", () => {
+  assert.equal(maskReversalReason("Lunch split", false, false), "Lunch split");
+  assert.equal(
+    maskReversalReason("Fraud confirmed by team", true, false),
+    PUBLIC_REVERSAL_REASON,
+  );
+  assert.equal(
+    maskReversalReason("Fraud confirmed by team", true, true),
+    "Fraud confirmed by team",
+  );
 });
 
 test("constants freeze SQL enum definitions", () => {

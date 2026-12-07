@@ -15,3 +15,17 @@ export function maskName(fullName) {
     .map((word) => `${word.slice(0, 2)}***`)
     .join(" ");
 }
+
+export const PUBLIC_REVERSAL_REASON = "Reversed by SentinelPay";
+
+/**
+ * Mask internal admin/fraud reversal descriptions and notes when the caller is
+ * not an admin or auditor so customers and agents see generic copy instead.
+ */
+export function maskReversalReason(value, isReversal, canViewInternal = false) {
+  if (!isReversal || canViewInternal) {
+    return value;
+  }
+
+  return PUBLIC_REVERSAL_REASON;
+}

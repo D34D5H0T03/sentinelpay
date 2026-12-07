@@ -228,8 +228,11 @@ export async function findOutgoingLimitUsage(executor, walletId) {
        ON td.source_account_id = la.ledger_account_id
      JOIN transactions t
        ON t.transaction_id = td.transaction_id
+     JOIN transaction_types tt
+       ON tt.type_id = t.type_id
      WHERE la.wallet_id = ?
        AND t.status = 'COMPLETED'
+       AND tt.code <> 'REVERSAL'
        AND t.completed_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')`,
     [walletId],
   );

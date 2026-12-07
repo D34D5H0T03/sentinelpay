@@ -691,6 +691,9 @@ export async function listAllTransactions(
       ON dst_la.ledger_account_id = td.destination_account_id
     LEFT JOIN wallets dst_w
       ON dst_w.wallet_id = dst_la.wallet_id
+    LEFT JOIN transactions rev
+      ON t.status = 'REVERSED'
+     AND rev.reversal_of_transaction_id = t.transaction_id
   `;
 
   const [countRows] = await executor.execute(
@@ -717,6 +720,7 @@ export async function listAllTransactions(
        t.fee_amount,
        t.failure_reason,
        t.reversal_of_transaction_id,
+       rev.transaction_id AS reversed_by_transaction_id,
        t.created_at,
        t.completed_at,
        td.note,
@@ -742,6 +746,10 @@ export async function listAllTransactions(
       row.reversalOfTransactionId !== null
         ? Number(row.reversalOfTransactionId)
         : null,
+    reversedByTransactionId:
+      row.reversedByTransactionId !== null
+        ? Number(row.reversedByTransactionId)
+        : null,
     sourceRef: row.sourceRef ?? null,
     destRef: row.destRef ?? null,
     note: row.note ?? null,
@@ -762,11 +770,14 @@ export async function findDashboardStats(executor) {
 
   const [[txnRow]] = await executor.execute(
     `SELECT
-       COALESCE(SUM(amount), 0.00) AS today_volume,
-       COALESCE(SUM(fee_amount), 0.00) AS today_fees
-     FROM transactions
-     WHERE status = 'COMPLETED'
-       AND completed_at >= CURDATE()`,
+       COALESCE(SUM(t.amount), 0.00) AS today_volume,
+       COALESCE(SUM(t.fee_amount), 0.00) AS today_fees
+     FROM transactions t
+     JOIN transaction_types tt
+       ON tt.type_id = t.type_id
+     WHERE t.status = 'COMPLETED'
+       AND tt.code <> 'REVERSAL'
+       AND t.completed_at >= CURDATE()`,
   );
 
   const [[alertRow]] = await executor.execute(

@@ -21,6 +21,7 @@ export async function findAgentTodayStats(executor, floatWalletId) {
        ON tt.type_id = t.type_id
      WHERE la.wallet_id = ?
        AND t.status = 'COMPLETED'
+       AND tt.code <> 'REVERSAL'
        AND t.completed_at >= CURDATE()`,
     [floatWalletId],
   );
@@ -95,6 +96,9 @@ export async function listAgentTransactions(
       ON dst_la.ledger_account_id = td.destination_account_id
     LEFT JOIN wallets dst_w
       ON dst_w.wallet_id = dst_la.wallet_id
+    LEFT JOIN transactions rev
+      ON t.status = 'REVERSED'
+     AND rev.reversal_of_transaction_id = t.transaction_id
   `;
 
   const [countRows] = await executor.execute(
@@ -121,6 +125,7 @@ export async function listAgentTransactions(
        t.fee_amount,
        t.failure_reason,
        t.reversal_of_transaction_id,
+       rev.transaction_id AS reversed_by_transaction_id,
        t.created_at,
        t.completed_at,
        td.note,
@@ -145,6 +150,10 @@ export async function listAgentTransactions(
     reversalOfTransactionId:
       row.reversalOfTransactionId !== null
         ? Number(row.reversalOfTransactionId)
+        : null,
+    reversedByTransactionId:
+      row.reversedByTransactionId !== null
+        ? Number(row.reversedByTransactionId)
         : null,
     sourceRef: row.sourceRef ?? null,
     destRef: row.destRef ?? null,
