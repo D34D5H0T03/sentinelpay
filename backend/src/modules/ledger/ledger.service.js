@@ -1,11 +1,14 @@
 import { db } from "../../config/db.js";
-import { TXN_STATUSES } from "../../lib/constants.js";
+import { LEDGER_SIDES, TXN_STATUSES } from "../../lib/constants.js";
 import { AppError, POST_TRANSFER_ERROR_CODES } from "../../lib/errors.js";
-import { isPositiveMoney, normalizeMoney } from "../../lib/money.js";
+import { addMoney, isPositiveMoney, normalizeMoney } from "../../lib/money.js";
 
 import {
   callPostTransfer,
+  findLedgerJournalByIdOrRef,
   findPostingReceiptByTxnId,
+  listJournalEntries,
+  listLedgerAccounts as listLedgerAccountsRepo,
 } from "./ledger.repository.js";
 
 /**
@@ -92,5 +95,56 @@ export async function postTransfer({
     httpStatus: interpreted.httpStatus,
     isDuplicate: interpreted.isDuplicate,
     transaction: publicReceipt,
+  };
+}
+
+// List all ledger accounts with derived balances (SYSTEM accounts first).
+export async function getLedgerAccounts(conn = db) {
+  return listLedgerAccountsRepo(conn);
+}
+
+// Compute the system-wide trial balance across all ledger accounts.
+export async function getTrialBalance(conn = db) {
+  const accounts = await listLedgerAccountsRepo(conn);
+
+  let trialBalance = "0.00";
+  for (const account of accounts) {
+    trialBalance = addMoney(trialBalance, account.balance);
+  }
+
+  return {
+    accounts,
+    trialBalance,
+    isBalanced: trialBalance === "0.00",
+  };
+}
+
+// Inspect one journal (by journal_id or TX- reference_no) with balanced entry totals.
+export async function getJournalDetail(identifier, conn = db) {
+  const journal = await findLedgerJournalByIdOrRef(conn, identifier);
+
+  if (!journal) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  const entries = await listJournalEntries(conn, journal.journalId);
+
+  let totalDebit = "0.00";
+  let totalCredit = "0.00";
+
+  for (const entry of entries) {
+    if (entry.side === LEDGER_SIDES.DEBIT) {
+      totalDebit = addMoney(totalDebit, entry.amount);
+    } else if (entry.side === LEDGER_SIDES.CREDIT) {
+      totalCredit = addMoney(totalCredit, entry.amount);
+    }
+  }
+
+  return {
+    ...journal,
+    entries,
+    totalDebit,
+    totalCredit,
+    isBalanced: entries.length >= 2 && totalDebit === totalCredit,
   };
 }

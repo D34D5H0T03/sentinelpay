@@ -13,25 +13,35 @@ import { maskName } from "../../lib/format.js";
 import {
   clampNonNegativeMoney,
   fromPaisa,
+  normalizeMoney,
   subtractMoney,
   toPaisa,
 } from "../../lib/money.js";
 import { buildPagination, getPagination } from "../../lib/pagination.js";
 
 import {
+  deleteWalletLimitByKey,
   findActiveWalletLimits,
   findAgentFloatWalletByHolderId,
   findOutgoingLimitUsage,
+  findOverlappingWalletLimit,
   findPrimaryCustomerWalletByPhone as findPrimaryCustomerWalletByPhoneRepo,
   findWalletById,
   findWalletByNo as findWalletByNoRepo,
+  findWalletLimitByKey,
   findWalletLookupByNo,
   findWalletTypeIdByCode,
   findWalletsByHolderId,
+  getMySqlToday,
   insertDefaultWalletLimits,
   insertWallet,
+  insertWalletLimit,
+  listAllWalletLimits,
   listWalletStatement,
+  listWalletsForAdmin as listWalletsForAdminRepo,
   updateWalletLabel,
+  updateWalletLimitEnd,
+  updateWalletStatusRow,
 } from "./wallets.repository.js";
 
 function buildLimitSummary(activeLimits, usage) {
@@ -292,4 +302,246 @@ export async function renameWallet(user, walletId, { label }) {
 
   const updated = await findWalletById(db, walletId);
   return formatWalletListItem(updated);
+}
+
+// Reusable inside-transaction helper to create an AGENT_FLOAT wallet for a new agent.
+export async function openAgentFloatWallet(
+  conn,
+  { holderId, walletNo, label = "Float" },
+) {
+  const walletTypeId = await findWalletTypeIdByCode(
+    conn,
+    WALLET_TYPES.AGENT_FLOAT,
+  );
+
+  if (!walletTypeId) {
+    throw new Error("Required AGENT_FLOAT wallet type is missing.");
+  }
+
+  return insertWallet(conn, {
+    holderId,
+    walletTypeId,
+    walletNo,
+    label,
+  });
+}
+
+// Admin: paginated search across all wallets.
+export async function listAllWallets(query, conn = db) {
+  const { page, pageSize, offset } = getPagination(query);
+
+  const { items, total } = await listWalletsForAdminRepo(conn, {
+    status: query.status,
+    walletType: query.walletType,
+    search: query.search,
+    pageSize,
+    offset,
+  });
+
+  return buildPagination(items, page, pageSize, total);
+}
+
+// Admin: freeze, unfreeze, or close a wallet inside caller's transaction.
+export async function setWalletStatus(walletId, status, conn = db) {
+  const existing = await findWalletById(conn, walletId);
+
+  if (!existing) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  if (
+    existing.status === WALLET_STATUSES.CLOSED &&
+    status !== WALLET_STATUSES.CLOSED
+  ) {
+    throw new AppError("CONFLICT", {
+      message: "Closed wallets cannot be reopened or modified.",
+    });
+  }
+
+  if (existing.status !== status) {
+    await updateWalletStatusRow(conn, { walletId, status });
+  }
+
+  const updated = await findWalletById(conn, walletId);
+
+  return {
+    oldStatus: existing.status,
+    newStatus: updated.status,
+    wallet: {
+      walletId: updated.walletId,
+      holderId: updated.holderId,
+      walletNo: updated.walletNo,
+      label: updated.label,
+      walletType: updated.walletType,
+      status: updated.status,
+      openedAt: updated.openedAt,
+      closedAt: updated.closedAt,
+      balance: updated.balance,
+    },
+  };
+}
+
+// Admin: list all limits for a wallet (past, active, future).
+export async function listWalletLimitsForAdmin(walletId, conn = db) {
+  const wallet = await findWalletById(conn, walletId);
+
+  if (!wallet) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  return listAllWalletLimits(conn, walletId);
+}
+
+// Admin: add a wallet limit, rejecting overlapping date ranges (409 CONFLICT).
+export async function addWalletLimit(
+  walletId,
+  { limitType, maxAmount, effectiveFrom, effectiveTo = null },
+  conn = db,
+) {
+  const wallet = await findWalletById(conn, walletId);
+
+  if (!wallet) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  if (effectiveTo && effectiveTo <= effectiveFrom) {
+    throw new AppError("VALIDATION_ERROR", {
+      message: "effectiveTo must be strictly after effectiveFrom.",
+      details: [
+        {
+          field: "effectiveTo",
+          message: "effectiveTo must be strictly after effectiveFrom.",
+        },
+      ],
+    });
+  }
+
+  const overlappingFrom = await findOverlappingWalletLimit(conn, {
+    walletId,
+    limitType,
+    effectiveFrom,
+    effectiveTo,
+  });
+
+  if (overlappingFrom !== null) {
+    throw new AppError("CONFLICT", {
+      message: "This wallet limit overlaps an existing effective date range.",
+    });
+  }
+
+  const normalizedMax = normalizeMoney(maxAmount);
+
+  await insertWalletLimit(conn, {
+    walletId,
+    limitType,
+    maxAmount: normalizedMax,
+    effectiveFrom,
+    effectiveTo,
+  });
+
+  return findWalletLimitByKey(conn, { walletId, limitType, effectiveFrom });
+}
+
+// Admin: set or adjust effectiveTo on an existing wallet limit.
+export async function endWalletLimit(
+  walletId,
+  { limitType, effectiveFrom, effectiveTo },
+  conn = db,
+) {
+  const wallet = await findWalletById(conn, walletId);
+
+  if (!wallet) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  const existing = await findWalletLimitByKey(conn, {
+    walletId,
+    limitType,
+    effectiveFrom,
+  });
+
+  if (!existing) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  const targetEnd = effectiveTo ?? (await getMySqlToday(conn));
+
+  if (targetEnd <= effectiveFrom) {
+    throw new AppError("VALIDATION_ERROR", {
+      message: "effectiveTo must be strictly after effectiveFrom.",
+      details: [
+        {
+          field: "effectiveTo",
+          message: "effectiveTo must be strictly after effectiveFrom.",
+        },
+      ],
+    });
+  }
+
+  const overlappingFrom = await findOverlappingWalletLimit(conn, {
+    walletId,
+    limitType,
+    effectiveFrom,
+    effectiveTo: targetEnd,
+    excludeFrom: effectiveFrom,
+  });
+
+  if (overlappingFrom !== null) {
+    throw new AppError("CONFLICT", {
+      message: "Ending on this date overlaps another wallet limit.",
+    });
+  }
+
+  await updateWalletLimitEnd(conn, {
+    walletId,
+    limitType,
+    effectiveFrom,
+    effectiveTo: targetEnd,
+  });
+
+  const updated = await findWalletLimitByKey(conn, {
+    walletId,
+    limitType,
+    effectiveFrom,
+  });
+
+  return {
+    previous: existing,
+    updated,
+  };
+}
+
+// Admin: delete a wallet limit only if it has not started yet (effectiveFrom > CURDATE()).
+export async function deleteFutureWalletLimit(
+  walletId,
+  { limitType, effectiveFrom },
+  conn = db,
+) {
+  const wallet = await findWalletById(conn, walletId);
+
+  if (!wallet) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  const existing = await findWalletLimitByKey(conn, {
+    walletId,
+    limitType,
+    effectiveFrom,
+  });
+
+  if (!existing) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  const today = await getMySqlToday(conn);
+
+  if (existing.effectiveFrom <= today) {
+    throw new AppError("CONFLICT", {
+      message: "Only future wallet limits that have not started can be deleted.",
+    });
+  }
+
+  await deleteWalletLimitByKey(conn, { walletId, limitType, effectiveFrom });
+
+  return existing;
 }

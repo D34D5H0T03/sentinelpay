@@ -44,6 +44,11 @@ export const idempotencyKeySchema = z
   .trim()
   .uuid("idempotencyKey must be a valid UUID.");
 
+export const dateStringSchema = z
+  .string()
+  .trim()
+  .refine(isValidCalendarDate, "Date must be a valid YYYY-MM-DD value.");
+
 // bcrypt silently truncates inputs longer than 72 UTF-8 bytes.
 export const passwordSchema = z
   .string()
