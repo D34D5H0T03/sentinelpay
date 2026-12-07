@@ -6,6 +6,7 @@ import referenceRoutes from './modules/reference/reference.routes.js';
 import walletsRoutes from './modules/wallets/wallets.routes.js';
 import transactionsRoutes from './modules/transactions/transactions.routes.js';
 import agentRoutes from './modules/agent/agent.routes.js';
+import adminRoutes from './modules/admin/admin.routes.js';
 
 const router = Router();
 
@@ -15,5 +16,6 @@ router.use('/reference', referenceRoutes);
 router.use('/wallets', walletsRoutes);
 router.use('/transactions', transactionsRoutes);
 router.use('/agent', agentRoutes);
+router.use('/admin', adminRoutes);
 
 export default router;
