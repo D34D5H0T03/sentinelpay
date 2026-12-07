@@ -14,6 +14,8 @@
 
 USE sentinelpay;
 
+DROP PROCEDURE IF EXISTS sp_post_transfer;
+
 DELIMITER $$
 
 CREATE PROCEDURE sp_post_transfer(
@@ -160,8 +162,11 @@ proc: BEGIN
      ORDER BY effective_from DESC LIMIT 1;
     IF v_limit IS NOT NULL THEN
       SELECT COALESCE(SUM(t.amount), 0) INTO v_used
-        FROM transactions t JOIN transfer_details d ON d.transaction_id = t.transaction_id
+        FROM transactions t
+        JOIN transfer_details d ON d.transaction_id = t.transaction_id
+        JOIN transaction_types tt ON tt.type_id = t.type_id
        WHERE d.source_account_id = v_src_acct AND t.status = 'COMPLETED'
+         AND tt.code <> 'REVERSAL'
          AND t.completed_at >= CURDATE();
       IF v_used + p_amount > v_limit THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'DAILY_LIMIT_EXCEEDED';
@@ -176,8 +181,11 @@ proc: BEGIN
      ORDER BY effective_from DESC LIMIT 1;
     IF v_limit IS NOT NULL THEN
       SELECT COALESCE(SUM(t.amount), 0) INTO v_used
-        FROM transactions t JOIN transfer_details d ON d.transaction_id = t.transaction_id
+        FROM transactions t
+        JOIN transfer_details d ON d.transaction_id = t.transaction_id
+        JOIN transaction_types tt ON tt.type_id = t.type_id
        WHERE d.source_account_id = v_src_acct AND t.status = 'COMPLETED'
+         AND tt.code <> 'REVERSAL'
          AND t.completed_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01');
       IF v_used + p_amount > v_limit THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'MONTHLY_LIMIT_EXCEEDED';

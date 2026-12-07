@@ -9,7 +9,10 @@ export async function findDailyVolume(executor, { from, to }) {
        COALESCE(SUM(t.amount), 0.00) AS total_volume,
        COALESCE(SUM(t.fee_amount), 0.00) AS total_fees
      FROM transactions t
+     JOIN transaction_types tt
+       ON tt.type_id = t.type_id
      WHERE t.status = 'COMPLETED'
+       AND tt.code <> 'REVERSAL'
        AND t.completed_at >= CONCAT(?, ' 00:00:00')
        AND t.completed_at < DATE_ADD(?, INTERVAL 1 DAY)
      GROUP BY DATE_FORMAT(t.completed_at, '%Y-%m-%d')
@@ -27,7 +30,7 @@ export async function findDailyVolume(executor, { from, to }) {
 
 // Aggregate COMPLETED fee revenue grouped by transaction type.
 export async function findFeeRevenueByType(executor, { from, to }) {
-  const conditions = ["t.status = 'COMPLETED'"];
+  const conditions = ["t.status = 'COMPLETED'", "tt.code <> 'REVERSAL'"];
   const params = [];
 
   if (from) {

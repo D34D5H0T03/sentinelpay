@@ -11,8 +11,9 @@ process.env.DB_NAME ??= "sentinelpay";
 process.env.DB_TIMEZONE ??= "+06:00";
 process.env.JWT_SECRET ??= "test-jwt-secret-at-least-32-bytes-long";
 
-const { POST_TRANSFER_ERROR_CODES } = await import("../../src/lib/errors.js");
-const { interpretPostTransferOutcome } = await import(
+const { POST_TRANSFER_ERROR_CODES, REVERSE_TRANSACTION_ERROR_MAP } =
+  await import("../../src/lib/errors.js");
+const { interpretPostTransferOutcome, interpretReverseOutcome } = await import(
   "../../src/modules/ledger/ledger.service.js"
 );
 
@@ -68,6 +69,48 @@ test("interpretPostTransferOutcome hides unexpected SQL errors behind INTERNAL",
           txnId: null,
           result: "FAILED",
           message: "Deadlock found when trying to get lock",
+        }),
+      { name: "AppError", code: "INTERNAL", status: 500 },
+    );
+  } finally {
+    console.error = originalConsoleError;
+  }
+});
+
+test("interpretReverseOutcome maps COMPLETED/OK to 201 and reversal errors to AppError", () => {
+  assert.deepEqual(
+    interpretReverseOutcome({
+      reversalTxnId: 57,
+      result: "COMPLETED",
+      message: "OK",
+    }),
+    { httpStatus: 201, reversalTxnId: 57 },
+  );
+
+  for (const [rawCode, expectedCode] of Object.entries(
+    REVERSE_TRANSACTION_ERROR_MAP,
+  )) {
+    assert.throws(
+      () =>
+        interpretReverseOutcome({
+          reversalTxnId: null,
+          result: "FAILED",
+          message: rawCode,
+        }),
+      { name: "AppError", code: expectedCode },
+    );
+  }
+
+  const originalConsoleError = console.error;
+  console.error = () => {};
+
+  try {
+    assert.throws(
+      () =>
+        interpretReverseOutcome({
+          reversalTxnId: null,
+          result: "FAILED",
+          message: "Unexpected SQL exception",
         }),
       { name: "AppError", code: "INTERNAL", status: 500 },
     );

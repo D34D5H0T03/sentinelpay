@@ -10,18 +10,44 @@ function isDeadlockError(error) {
   );
 }
 
-async function runPostTransferOnce({
+async function runWithConnectionAndDeadlockRetry(work) {
+  const executeOnce = async () => {
+    const connection = await getConnection();
+
+    try {
+      return await work(connection);
+    } finally {
+      connection.release();
+    }
+  };
+
+  try {
+    return await executeOnce();
+  } catch (error) {
+    if (isDeadlockError(error)) {
+      return executeOnce();
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * Invoke sp_post_transfer outside any caller transaction on one dedicated
+ * connection and return { txnId, result, message }.
+ *
+ * Retries once if the driver surfaces an uncaught deadlock error.
+ */
+export async function callPostTransfer({
   type,
   userId,
   idempotencyKey,
   sourceRef,
   destRef,
   amount,
-  note,
+  note = null,
 }) {
-  const connection = await getConnection();
-
-  try {
+  return runWithConnectionAndDeadlockRetry(async (connection) => {
     // Execute CALL and read session OUT variables on the exact same connection
     // because @txn_id, @result, and @message are connection-scoped in MySQL.
     await connection.execute(
@@ -43,45 +69,77 @@ async function runPostTransferOnce({
       result: row.result ?? "FAILED",
       message: row.message ?? "UNKNOWN_ERROR",
     };
-  } finally {
-    connection.release();
-  }
+  });
 }
 
 /**
- * Invoke sp_post_transfer outside any caller transaction on one dedicated
- * connection and return { txnId, result, message }.
+ * Invoke sp_reverse_transaction outside any caller transaction on one dedicated
+ * connection and return { reversalTxnId, result, message }.
  *
  * Retries once if the driver surfaces an uncaught deadlock error.
  */
-export async function callPostTransfer({
-  type,
-  userId,
-  idempotencyKey,
-  sourceRef,
-  destRef,
-  amount,
-  note = null,
+export async function callReverseTransaction({
+  originalTxnId,
+  adminUserId,
+  reason,
 }) {
-  const params = {
-    type,
-    userId,
-    idempotencyKey,
-    sourceRef,
-    destRef,
-    amount,
-    note,
-  };
+  return runWithConnectionAndDeadlockRetry(async (connection) => {
+    await connection.execute(
+      "CALL sp_reverse_transaction(?, ?, ?, @reversal_txn_id, @result, @message)",
+      [originalTxnId, adminUserId, reason],
+    );
 
-  try {
-    return await runPostTransferOnce(params);
-  } catch (error) {
-    if (isDeadlockError(error)) {
-      return runPostTransferOnce(params);
-    }
+    const [rows] = await connection.query(
+      "SELECT @reversal_txn_id AS reversalTxnId, @result AS result, @message AS message",
+    );
 
-    throw error;
+    const row = rows[0] ?? {};
+
+    return {
+      reversalTxnId:
+        row.reversalTxnId !== null && row.reversalTxnId !== undefined
+          ? Number(row.reversalTxnId)
+          : null,
+      result: row.result ?? "FAILED",
+      message: row.message ?? "UNKNOWN_ERROR",
+    };
+  });
+}
+
+// Fetch the reversal confirmation summary immediately after sp_reverse_transaction commits.
+export async function findReversalReceiptByTxnId(executor, reversalTxnId) {
+  const [rows] = await executor.execute(
+    `SELECT
+       rev.transaction_id AS reversal_transaction_id,
+       rev.reference_no,
+       rev.reversal_of_transaction_id AS original_transaction_id,
+       orig.status AS original_status,
+       rev.amount,
+       rev.fee_amount AS fee_refunded,
+       rev.created_at
+     FROM transactions rev
+     JOIN transactions orig
+       ON orig.transaction_id = rev.reversal_of_transaction_id
+     WHERE rev.transaction_id = ?
+     LIMIT 1`,
+    [reversalTxnId],
+  );
+
+  if (rows.length === 0) {
+    return null;
   }
+
+  const row = mapRow(rows[0]);
+
+  return {
+    reversalTransactionId: Number(row.reversalTransactionId),
+    referenceNo: row.referenceNo,
+    originalTransactionId: Number(row.originalTransactionId),
+    originalStatus: row.originalStatus,
+    amount: row.amount,
+    feeRefunded: row.feeRefunded,
+    createdAt: row.createdAt,
+  };
 }
 
 // Read-only join across transactions/transfer_details/wallets to build the

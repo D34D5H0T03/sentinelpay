@@ -2,7 +2,7 @@
 -- SentinelPay | 11 Privileges
 --
 -- The application user can read the ledger tables but can only change them by
--- calling sp_post_transfer (which runs with definer rights).
+-- calling sp_post_transfer or sp_reverse_transaction (which run with definer rights).
 -- The backend must connect as sentinel_app, not as root.
 -- Replace the password before using this anywhere real.
 --
@@ -12,7 +12,7 @@
 
 USE sentinelpay;
 
-CREATE USER IF NOT EXISTS 'sentinel_app'@'localhost' IDENTIFIED BY 'ChangeMe_123!';
+CREATE USER IF NOT EXISTS 'sentinel_app'@'localhost' IDENTIFIED BY 'sentinel123';
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.roles             TO 'sentinel_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.user_roles        TO 'sentinel_app'@'localhost';
@@ -41,5 +41,7 @@ GRANT SELECT ON sentinelpay.transaction_status_history  TO 'sentinel_app'@'local
 GRANT SELECT ON sentinelpay.v_ledger_balances           TO 'sentinel_app'@'localhost';
 GRANT SELECT ON sentinelpay.v_wallet_balances           TO 'sentinel_app'@'localhost';
 GRANT SELECT ON sentinelpay.v_wallet_statement          TO 'sentinel_app'@'localhost';
-GRANT EXECUTE ON PROCEDURE sentinelpay.sp_post_transfer TO 'sentinel_app'@'localhost';
-GRANT EXECUTE ON FUNCTION  sentinelpay.fn_quote_fee     TO 'sentinel_app'@'localhost';
+GRANT EXECUTE ON PROCEDURE sentinelpay.sp_post_transfer       TO 'sentinel_app'@'localhost';
+GRANT EXECUTE ON PROCEDURE sentinelpay.sp_reverse_transaction TO 'sentinel_app'@'localhost';
+GRANT EXECUTE ON FUNCTION  sentinelpay.fn_quote_fee           TO 'sentinel_app'@'localhost';
+

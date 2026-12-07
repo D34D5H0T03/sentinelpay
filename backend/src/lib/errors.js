@@ -12,6 +12,8 @@ const CATALOG = Object.freeze({
 
   CONFLICT: [409, "This conflicts with existing data."],
 
+  ALREADY_REVERSED: [409, "This transaction has already been reversed."],
+
   INSUFFICIENT_FUNDS: [422, "Not enough balance in this wallet."],
 
   PER_TRANSACTION_LIMIT_EXCEEDED: [
@@ -45,6 +47,13 @@ const CATALOG = Object.freeze({
     "You cannot send money to the same wallet.",
   ],
 
+  NOT_REVERSIBLE: [422, "Only completed transactions can be reversed."],
+
+  REVERSAL_INSUFFICIENT_FUNDS: [
+    422,
+    "The recipient no longer has enough balance to return this money.",
+  ],
+
   INTERNAL: [500, "Something went wrong on our side."],
 
   DB_UNAVAILABLE: [
@@ -73,6 +82,14 @@ export const POST_TRANSFER_ERROR_CODES = Object.freeze(
     "DESTINATION_WALLET_NOT_ACTIVE",
   ]),
 );
+
+export const REVERSE_TRANSACTION_ERROR_MAP = Object.freeze({
+  REASON_REQUIRED: "VALIDATION_ERROR",
+  ORIGINAL_NOT_FOUND: "NOT_FOUND",
+  ALREADY_REVERSED: "ALREADY_REVERSED",
+  NOT_REVERSIBLE: "NOT_REVERSIBLE",
+  REVERSAL_INSUFFICIENT_FUNDS: "REVERSAL_INSUFFICIENT_FUNDS",
+});
 
 export class AppError extends Error {
   constructor(code, options = {}) {

@@ -17,7 +17,11 @@ import {
   listLatestAuditLogs,
   recordAudit,
 } from "../audit/audit.service.js";
-import { getTrialBalance, postTransfer } from "../ledger/ledger.service.js";
+import {
+  getTrialBalance,
+  postTransfer,
+  reverseTransactionInLedger,
+} from "../ledger/ledger.service.js";
 import { getDailyVolumeReport } from "../reports/reports.service.js";
 import {
   addWalletLimit as addWalletLimitInWallets,
@@ -540,4 +544,34 @@ export async function getAdminDashboard() {
     trialBalance: tb.trialBalance,
     latestAudit,
   };
+}
+
+// Reverse a completed transaction via sp_reverse_transaction; successful calls
+// audit atomically inside the procedure, while expected rejections are audited here.
+export async function reverseAdminTransaction(user, transactionId, { reason }) {
+  try {
+    const { reversal } = await reverseTransactionInLedger({
+      originalTxnId: transactionId,
+      adminUserId: user.id,
+      reason,
+    });
+
+    return reversal;
+  } catch (error) {
+    if (error instanceof AppError && error.status < 500) {
+      await recordAudit(null, {
+        actorUserId: user.id,
+        action: "TRANSACTION_REVERSAL_REJECTED",
+        entityType: "TRANSACTION",
+        entityId: transactionId,
+        oldValues: null,
+        newValues: {
+          errorCode: error.code,
+          reason,
+        },
+      });
+    }
+
+    throw error;
+  }
 }

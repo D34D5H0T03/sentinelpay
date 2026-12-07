@@ -5,11 +5,12 @@ import { withTransaction } from "../../db/withTransaction.js";
 import {
   LIMIT_TYPES,
   ROLES,
+  TXN_TYPES,
   WALLET_STATUSES,
   WALLET_TYPES,
 } from "../../lib/constants.js";
 import { AppError } from "../../lib/errors.js";
-import { maskName } from "../../lib/format.js";
+import { maskName, maskReversalReason } from "../../lib/format.js";
 import {
   clampNonNegativeMoney,
   fromPaisa,
@@ -193,7 +194,20 @@ export async function getWalletStatement(user, walletId, query, conn = db) {
     offset,
   });
 
-  return buildPagination(items, page, pageSize, total);
+  const canViewInternal =
+    Array.isArray(user?.roles) &&
+    (user.roles.includes(ROLES.ADMIN) || user.roles.includes(ROLES.AUDITOR));
+
+  const maskedItems = items.map((item) => ({
+    ...item,
+    description: maskReversalReason(
+      item.description,
+      item.txnType === TXN_TYPES.REVERSAL,
+      canViewInternal,
+    ),
+  }));
+
+  return buildPagination(maskedItems, page, pageSize, total);
 }
 
 // Look up a recipient wallet by number, returning only status and masked holder name.

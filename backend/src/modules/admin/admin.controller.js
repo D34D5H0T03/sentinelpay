@@ -14,6 +14,7 @@ import {
   loadFloat,
   removeFutureAdminWalletLimit,
   replaceAdminUserRoles,
+  reverseAdminTransaction,
   updateAdminHolderKyc,
   updateAdminUserStatus,
   updateAdminWalletStatus,
@@ -185,4 +186,15 @@ export async function deleteWalletLimit(req, res) {
   );
 
   return res.status(200).json(result);
+}
+
+// POST /api/admin/transactions/:id/reverse
+export async function postReverseTransaction(req, res) {
+  const reversal = await reverseAdminTransaction(
+    req.user,
+    req.validated.params.id,
+    req.validated.body,
+  );
+
+  return res.status(201).json(reversal);
 }

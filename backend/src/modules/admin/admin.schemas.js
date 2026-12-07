@@ -340,3 +340,19 @@ export const adminTransactionsQuerySchema = z
       path: ["from"],
     },
   );
+
+export const adminTransactionIdParamsSchema = z
+  .object({
+    id: positiveIdSchema("Transaction ID"),
+  })
+  .strict();
+
+export const reverseTransactionSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(5, "Reversal reason must be at least 5 characters.")
+      .max(255, "Reversal reason must not exceed 255 characters."),
+  })
+  .strict();

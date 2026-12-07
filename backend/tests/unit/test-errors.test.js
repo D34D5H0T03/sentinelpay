@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { AppError, POST_TRANSFER_ERROR_CODES } from "../../src/lib/errors.js";
+import {
+  AppError,
+  POST_TRANSFER_ERROR_CODES,
+  REVERSE_TRANSACTION_ERROR_MAP,
+} from "../../src/lib/errors.js";
 
 test("AppError maps known catalogue codes to HTTP status and default message", () => {
   const notFound = new AppError("NOT_FOUND");
@@ -28,6 +32,20 @@ test("POST_TRANSFER_ERROR_CODES maps every procedure failure code in CATALOG", (
     const err = new AppError(code);
     assert.equal(err.code, code);
   }
+});
+
+test("REVERSE_TRANSACTION_ERROR_MAP maps every reversal error code in CATALOG", () => {
+  assert.equal(Object.isFrozen(REVERSE_TRANSACTION_ERROR_MAP), true);
+  assert.equal(Object.keys(REVERSE_TRANSACTION_ERROR_MAP).length, 5);
+
+  for (const mappedCode of Object.values(REVERSE_TRANSACTION_ERROR_MAP)) {
+    const err = new AppError(mappedCode);
+    assert.equal(err.code, mappedCode);
+  }
+
+  assert.equal(new AppError("ALREADY_REVERSED").status, 409);
+  assert.equal(new AppError("NOT_REVERSIBLE").status, 422);
+  assert.equal(new AppError("REVERSAL_INSUFFICIENT_FUNDS").status, 422);
 });
 
 test("AppError supports custom message, details, and cause", () => {

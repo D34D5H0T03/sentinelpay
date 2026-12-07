@@ -1,6 +1,7 @@
 import { db } from "../../config/db.js";
 import { ROLES, TXN_TYPES } from "../../lib/constants.js";
 import { AppError } from "../../lib/errors.js";
+import { maskReversalReason } from "../../lib/format.js";
 import { addMoney, isPositiveMoney, normalizeMoney } from "../../lib/money.js";
 import { buildPagination, getPagination } from "../../lib/pagination.js";
 
@@ -75,7 +76,12 @@ export async function listMyTransactions(user, query, conn = db) {
     offset,
   });
 
-  return buildPagination(items, page, pageSize, total);
+  const maskedItems = items.map((item) => ({
+    ...item,
+    note: maskReversalReason(item.note, item.typeCode === TXN_TYPES.REVERSAL),
+  }));
+
+  return buildPagination(maskedItems, page, pageSize, total);
 }
 
 // Return a single transaction receipt with status history after verifying access.
@@ -125,11 +131,17 @@ export async function getTransactionReceipt(user, transactionId, conn = db) {
     amount: txn.amount,
     feeAmount: txn.feeAmount,
     failureReason: txn.failureReason,
+    reversalOfTransactionId: txn.reversalOfTransactionId,
+    reversedByTransactionId: txn.reversedByTransactionId,
     sourceRef: txn.sourceRef,
     sourceHolder: txn.sourceHolder,
     destRef: txn.destRef,
     destHolder: txn.destHolder,
-    note: txn.note,
+    note: maskReversalReason(
+      txn.note,
+      txn.typeCode === TXN_TYPES.REVERSAL,
+      isPrivilegedReader,
+    ),
     createdAt: txn.createdAt,
     completedAt: txn.completedAt,
     history,

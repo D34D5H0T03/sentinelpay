@@ -28,6 +28,7 @@ export async function findTransactionById(executor, transactionId) {
        t.fee_amount,
        t.failure_reason,
        t.reversal_of_transaction_id,
+       rev.transaction_id AS reversed_by_transaction_id,
        t.created_at,
        t.completed_at,
        td.note,
@@ -99,6 +100,10 @@ export async function findTransactionById(executor, transactionId) {
     destHolderId: row.destHolderId !== null ? Number(row.destHolderId) : null,
     destRef: row.destRef ?? null,
     destHolder: row.destHolder ?? null,
+    reversedByTransactionId:
+      row.status === "REVERSED" && row.linkedReversalId !== null
+        ? Number(row.linkedReversalId)
+        : null,
     reversalTransaction:
       row.linkedReversalId !== null
         ? {
@@ -225,6 +230,9 @@ export async function listTransactionsForCustomer(
       ON dst_la.ledger_account_id = td.destination_account_id
     LEFT JOIN wallets dst_w
       ON dst_w.wallet_id = dst_la.wallet_id
+    LEFT JOIN transactions rev
+      ON t.status = 'REVERSED'
+     AND rev.reversal_of_transaction_id = t.transaction_id
   `;
 
   const [countRows] = await executor.execute(
@@ -250,6 +258,7 @@ export async function listTransactionsForCustomer(
        t.fee_amount,
        t.failure_reason,
        t.reversal_of_transaction_id,
+       rev.transaction_id AS reversed_by_transaction_id,
        t.created_at,
        t.completed_at,
        td.note,
@@ -273,6 +282,10 @@ export async function listTransactionsForCustomer(
     reversalOfTransactionId:
       row.reversalOfTransactionId !== null
         ? Number(row.reversalOfTransactionId)
+        : null,
+    reversedByTransactionId:
+      row.reversedByTransactionId !== null
+        ? Number(row.reversedByTransactionId)
         : null,
     sourceRef: row.sourceRef ?? null,
     destRef: row.destRef ?? null,
