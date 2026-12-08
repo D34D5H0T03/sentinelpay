@@ -323,11 +323,21 @@ export default function MyWalletsPage() {
               </table>
             </div>
 
-            <div className="mt-4 p-3 rounded-[6px] bg-surface-subtle border border-border text-12 text-text-muted flex items-start gap-2">
-              <ShieldCheck size={16} className="text-primary shrink-0 mt-0.5" />
-              <span>
-                Global ceilings are configured by SentinelPay based on verification status. To set lower personal caps for any individual wallet, open <span className="font-medium text-text">View statement</span> on that wallet card.
-              </span>
+            <div className="mt-4 p-3 rounded-[6px] bg-surface-subtle border border-border text-12 text-text-muted flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <ShieldCheck size={16} className="text-primary shrink-0 mt-0.5" />
+                <span>
+                  Global ceilings are configured by SentinelPay based on verification status. To set lower personal caps for any individual wallet, open <span className="font-medium text-text">View statement</span> on that wallet card.
+                </span>
+              </div>
+              {user?.kyc_status && user.kyc_status !== 'VERIFIED' && (
+                <Link
+                  to="/support?type=KYC_REVIEW"
+                  className="font-medium text-primary hover:underline shrink-0"
+                >
+                  Request KYC verification
+                </Link>
+              )}
             </div>
           </Card>
         </div>

@@ -327,6 +327,8 @@ export const INITIAL_GLOBAL_WALLET_LIMITS = {
 
 export const INITIAL_WALLET_LIMITS = [];
 
+export const INITIAL_SUPPORT_REQUESTS = [];
+
 export const INITIAL_FEE_RULES = [
   {
     fee_rule_id: 1,

@@ -5,6 +5,7 @@ import {
   INITIAL_LEDGER_ACCOUNTS,
   INITIAL_GLOBAL_WALLET_LIMITS,
   INITIAL_WALLET_LIMITS,
+  INITIAL_SUPPORT_REQUESTS,
   INITIAL_FEE_RULES,
   INITIAL_RISK_RULES,
   INITIAL_BENEFICIARIES,
@@ -45,6 +46,7 @@ class MockDatabase {
     this.fraudCases = [];
     this.caseEvents = [];
     this.auditLogs = [];
+    this.supportRequests = JSON.parse(JSON.stringify(INITIAL_SUPPORT_REQUESTS));
 
     this.nextTxId = 1;
     this.nextJournalId = 1;
@@ -53,6 +55,7 @@ class MockDatabase {
     this.nextCaseId = 1;
     this.nextEventId = 1;
     this.nextAuditId = 1;
+    this.nextSupportRequestId = 1;
 
     this.seedStoryAndHistory();
   }

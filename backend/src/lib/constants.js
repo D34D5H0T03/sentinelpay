@@ -109,6 +109,21 @@ export const CASE_EVENT_TYPES = Object.freeze({
   CLOSED: 'CLOSED'
 });
 
+export const SUPPORT_REQUEST_TYPES = Object.freeze({
+  TRANSACTION_REVERSAL: 'TRANSACTION_REVERSAL',
+  FRAUD_CHECK: 'FRAUD_CHECK',
+  KYC_REVIEW: 'KYC_REVIEW',
+  LIMIT_INCREASE: 'LIMIT_INCREASE',
+  WALLET_UNFREEZE: 'WALLET_UNFREEZE'
+});
+
+export const SUPPORT_REQUEST_STATUSES = Object.freeze({
+  OPEN: 'OPEN',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  CANCELLED: 'CANCELLED'
+});
+
 // Authentication cookie configuration.
 export const AUTH_COOKIE_NAME = 'sentinelpay_token';
 

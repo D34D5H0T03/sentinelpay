@@ -33,6 +33,8 @@ GRANT SELECT, INSERT, UPDATE ON sentinelpay.fraud_cases     TO 'sentinel_app'@'l
 GRANT SELECT, INSERT, UPDATE ON sentinelpay.risk_alerts     TO 'sentinel_app'@'localhost';
 GRANT SELECT, INSERT ON sentinelpay.case_events TO 'sentinel_app'@'localhost';
 GRANT SELECT, INSERT ON sentinelpay.audit_logs  TO 'sentinel_app'@'localhost';
+GRANT SELECT, INSERT, UPDATE ON sentinelpay.support_requests TO 'sentinel_app'@'localhost';
+
 -- Read-only: money tables change only through the procedure
 GRANT SELECT ON sentinelpay.ledger_accounts             TO 'sentinel_app'@'localhost';
 GRANT SELECT ON sentinelpay.ledger_journals             TO 'sentinel_app'@'localhost';

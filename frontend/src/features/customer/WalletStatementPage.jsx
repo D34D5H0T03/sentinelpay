@@ -297,12 +297,30 @@ export default function WalletStatementPage() {
           subtitle="Effective limits (least of tier ceiling / admin override and your personal cap)"
           className="lg:col-span-2"
           action={
-            canEditSelfLimits ? (
-              <Button variant="secondary" size="sm" onClick={handleOpenSelfModal}>
-                <Sliders size={14} className="mr-1.5" />
-                Personal limits
-              </Button>
-            ) : null
+            <div className="flex flex-wrap items-center gap-2">
+              {userRoles.includes('CUSTOMER') && wallet?.status === 'FROZEN' && (
+                <Link
+                  to={`/support?type=WALLET_UNFREEZE&walletId=${wallet.wallet_id}`}
+                  className="inline-flex items-center px-2.5 py-1.5 rounded-[6px] border border-border bg-surface hover:bg-surface-subtle text-12 font-medium text-primary"
+                >
+                  Request unfreeze
+                </Link>
+              )}
+              {canEditSelfLimits && (
+                <>
+                  <Link
+                    to={`/support?type=LIMIT_INCREASE&walletId=${wallet.wallet_id}`}
+                    className="inline-flex items-center px-2.5 py-1.5 rounded-[6px] border border-border bg-surface hover:bg-surface-subtle text-12 font-medium text-text"
+                  >
+                    Request higher limit
+                  </Link>
+                  <Button variant="secondary" size="sm" onClick={handleOpenSelfModal}>
+                    <Sliders size={14} className="mr-1.5" />
+                    Personal limits
+                  </Button>
+                </>
+              )}
+            </div>
           }
         >
           {!hasAnyLimit ? (

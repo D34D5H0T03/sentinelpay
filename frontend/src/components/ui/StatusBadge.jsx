@@ -31,6 +31,10 @@ const STATUS_CONFIGS = {
   // Case
   INVESTIGATING: { label: 'Investigating', tone: 'info' },
 
+  // Support requests
+  APPROVED: { label: 'Approved', tone: 'success' },
+  CANCELLED: { label: 'Cancelled', tone: 'neutral' },
+
   // User
   LOCKED: { label: 'Locked', tone: 'danger' },
   SUSPENDED: { label: 'Suspended', tone: 'danger' },

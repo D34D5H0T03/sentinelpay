@@ -58,6 +58,12 @@ export default function TransactionReceiptPage() {
 
   const isFailed = txn.status === 'FAILED';
   const isReversed = txn.status === 'REVERSED';
+  const isCustomer = userRoles.includes('CUSTOMER');
+  const canRequestReversal =
+    isCustomer &&
+    txn.status === 'COMPLETED' &&
+    ['SEND_MONEY', 'CASH_OUT', 'SELF_TRANSFER'].includes(txn.type_code);
+  const canReportFraud = isCustomer && txn.type_code !== 'REVERSAL';
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -150,6 +156,32 @@ export default function TransactionReceiptPage() {
       <Card title="Status timeline">
         <Timeline events={txn.history || []} />
       </Card>
+
+      {(canRequestReversal || canReportFraud) && (
+        <Card
+          title="Need help with this transaction?"
+          subtitle="Submit a structured request to SentinelPay support or fraud review"
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            {canRequestReversal && (
+              <Link
+                to={`/support?type=TRANSACTION_REVERSAL&transactionId=${txn.transaction_id}`}
+                className="inline-flex items-center px-3 py-1.5 rounded-[6px] border border-border bg-surface hover:bg-surface-subtle text-13 font-medium text-text"
+              >
+                Request reversal
+              </Link>
+            )}
+            {canReportFraud && (
+              <Link
+                to={`/support?type=FRAUD_CHECK&transactionId=${txn.transaction_id}`}
+                className="inline-flex items-center px-3 py-1.5 rounded-[6px] border border-border bg-surface hover:bg-surface-subtle text-13 font-medium text-danger"
+              >
+                Report suspicious activity
+              </Link>
+            )}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

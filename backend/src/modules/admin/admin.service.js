@@ -396,30 +396,35 @@ export async function getAdminHolders(query) {
   return buildPagination(items, page, pageSize, total);
 }
 
+// Transactional helper to update a holder's KYC status and record audit log.
+export async function applyAdminHolderKyc(conn, user, holderId, kycStatus) {
+  const existing = await findHolderById(conn, holderId);
+
+  if (!existing) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  if (existing.kycStatus !== kycStatus) {
+    await updateHolderKycRow(conn, holderId, kycStatus);
+
+    await recordAudit(conn, {
+      actorUserId: user.id,
+      action: "UPDATE_HOLDER_KYC",
+      entityType: "HOLDER",
+      entityId: holderId,
+      oldValues: { kycStatus: existing.kycStatus },
+      newValues: { kycStatus },
+    });
+  }
+
+  return findHolderById(conn, holderId);
+}
+
 // Approve or reject a holder's KYC status inside an audited transaction.
 export async function updateAdminHolderKyc(user, holderId, { kycStatus }) {
-  return withTransaction(async (conn) => {
-    const existing = await findHolderById(conn, holderId);
-
-    if (!existing) {
-      throw new AppError("NOT_FOUND");
-    }
-
-    if (existing.kycStatus !== kycStatus) {
-      await updateHolderKycRow(conn, holderId, kycStatus);
-
-      await recordAudit(conn, {
-        actorUserId: user.id,
-        action: "UPDATE_HOLDER_KYC",
-        entityType: "HOLDER",
-        entityId: holderId,
-        oldValues: { kycStatus: existing.kycStatus },
-        newValues: { kycStatus },
-      });
-    }
-
-    return findHolderById(conn, holderId);
-  });
+  return withTransaction((conn) =>
+    applyAdminHolderKyc(conn, user, holderId, kycStatus),
+  );
 }
 
 // List all agents with profile and float wallet details.

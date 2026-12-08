@@ -219,16 +219,29 @@ Backend errors always serialize as:
 
 ---
 
+### 4.10 Support Requests (`src/api/support.js`, `support.routes.js`)
+
+| Method & Path | Access | Query / Body | Backend Response -> Frontend Adapted Shape |
+|---|---|---|---|
+| `GET /api/support-requests` | `CUSTOMER` | `?status=&requestType=&page=&pageSize=` | Paginated `adaptSupportRequest` (`request_id`, `request_no`, `request_type`, `status`, `reason`, `resolution_note`, linked IDs/refs) |
+| `POST /api/support-requests` | `CUSTOMER` | `{ requestType, reason, walletId?, transactionId?, limitType?, requestedAmount? }` | `201` created support request (`409` on duplicate `OPEN` request for same target) |
+| `PATCH /api/support-requests/:id/cancel` | `CUSTOMER` | — | `200` cancelled support request (`409` if not `OPEN`) |
+| `GET /api/support-requests/queue` | `ADMIN`, `FRAUD_ANALYST` | `?status=&requestType=&search=&page=&pageSize=` | Paginated queue (`FRAUD_ANALYST` filtered strictly to `FRAUD_CHECK`) |
+| `PATCH /api/support-requests/:id/resolve` | `ADMIN`, `FRAUD_ANALYST` | `{ decision: "APPROVED" \| "REJECTED", resolutionNote, executeAction?, effectiveTo? }` | `200` resolved request (when `executeAction=true`, runs KYC verification, wallet unfreeze, limit override, fraud case creation, or `sp_reverse_transaction`) |
+
+---
+
 ## 5. Frontend Route Access Matrix (`frontend/src/routes.jsx`)
 
 | Route Scope | Allowed Roles | Sidebar Visibility |
 |---|---|---|
-| `/dashboard`, `/wallets`, `/send`, `/transactions`, `/beneficiaries` | `CUSTOMER` | `CUSTOMER` |
+| `/dashboard`, `/wallets`, `/send`, `/transactions`, `/beneficiaries`, `/support` | `CUSTOMER` | `CUSTOMER` |
 | `/wallets/:id` | `CUSTOMER`, `ADMIN`, `AUDITOR` | Linked from My Wallets & Admin Wallets |
 | `/transactions/:id` | All 5 roles (`CUSTOMER`, `AGENT`, `FRAUD_ANALYST`, `ADMIN`, `AUDITOR`) | Linked from tables & alert windows |
 | `/profile` | All 5 authenticated roles | Topbar user menu (+ `CUSTOMER` sidebar) |
 | `/agent`, `/agent/cash-in`, `/agent/cash-out`, `/agent/history` | `AGENT` | `AGENT` |
 | `/fraud/alerts`, `/fraud/alerts/:id`, `/fraud/cases`, `/fraud/cases/:id`, `/fraud/analytics` | `FRAUD_ANALYST`, `ADMIN` | `FRAUD_ANALYST` (mutations gated to `FRAUD_ANALYST` except `/fraud/run`) |
+| `/admin/support` | `ADMIN`, `FRAUD_ANALYST` | `ADMIN`, `FRAUD_ANALYST` (`FRAUD_ANALYST` scoped to `FRAUD_CHECK`) |
 | `/admin`, `/admin/users`, `/admin/users/:id`, `/admin/holders`, `/admin/agents`, `/admin/wallets`, `/admin/fees`, `/admin/risk-rules` | `ADMIN` | `ADMIN` |
 | `/admin/transactions`, `/admin/ledger`, `/admin/reports`, `/admin/audit` | `ADMIN`, `AUDITOR` | `ADMIN`, `AUDITOR` (`Reverse` action gated to `ADMIN`) |
 
@@ -237,6 +250,6 @@ Backend errors always serialize as:
 ## 6. Integration Reconciliation Summary
 
 All discrepancies previously listed in the pre-integration reconciliation matrix have been resolved:
-1. **Path & Method Alignment:** `src/api/*.js` targets exact Express paths (`POST /wallets`, `GET /wallets/global-limits`, `PUT /wallets/:id/self-limits`, `DELETE /wallets/:id/self-limits/:type`, `PATCH /beneficiaries/:id`, `GET /transactions/quote`, `GET /agent/customers/lookup`, `GET /agent/transactions`, `POST /fraud/run`, `PATCH /admin/users/:id`, `PUT /admin/users/:id/roles`, `POST /admin/users`, `PATCH /admin/holders/:id/kyc`, `GET /admin/global-limits`, `PUT /admin/global-limits/:kycStatus`, `PATCH /admin/wallets/:id/limits`, `DELETE /admin/wallets/:id/limits/:type/:from`, `PATCH /admin/fee-rules/:id`, `/risk-rules*`, `/ledger/*`, `/audit-logs`, `/reports/*`).
+1. **Path & Method Alignment:** `src/api/*.js` targets exact Express paths (`POST /wallets`, `GET /wallets/global-limits`, `PUT /wallets/:id/self-limits`, `DELETE /wallets/:id/self-limits/:type`, `PATCH /beneficiaries/:id`, `GET /transactions/quote`, `GET /agent/customers/lookup`, `GET /agent/transactions`, `POST /fraud/run`, `GET/POST /support-requests`, `PATCH /support-requests/:id/cancel`, `GET /support-requests/queue`, `PATCH /support-requests/:id/resolve`, `PATCH /admin/users/:id`, `PUT /admin/users/:id/roles`, `POST /admin/users`, `PATCH /admin/holders/:id/kyc`, `GET /admin/global-limits`, `PUT /admin/global-limits/:kycStatus`, `PATCH /admin/wallets/:id/limits`, `DELETE /admin/wallets/:id/limits/:type/:from`, `PATCH /admin/fee-rules/:id`, `/risk-rules*`, `/ledger/*`, `/audit-logs`, `/reports/*`).
 2. **DTO Translation & Validation:** Live adapters handle `camelCase` <-> `snake_case`, send `holder_id` for KYC/agent edits, pass `idempotencyKey` on float loads, unpack `VALIDATION_ERROR` details via `getErrorMessage`, and align client bounds (`password` UTF-8 bytes, Dhaka `dateOfBirth`, `W...` wallet numbers, `from <= to`, 366-day report spans).
 3. **Previously Stubbed / Unwired Flows:** `ProfilePage.jsx` (`PATCH /me` + `PATCH /me/password`), `CashOutPage.jsx` (`GET /transactions/quote`), `CaseDetailPage.jsx` (live analyst list from `/fraud/stats` + `INVESTIGATING` transition), `MyWalletsPage.jsx` (wallet rename), `AgentsListPage.jsx` (edit agent), `WalletsListPage.jsx` (limit dates + delete future limits), `HoldersKycPage.jsx`, and `ReportsPage.jsx` are all wired to live backend endpoints.

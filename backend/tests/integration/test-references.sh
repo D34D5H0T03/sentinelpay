@@ -129,7 +129,7 @@ assert_json '(.walletTypes | length) == 2' 'Reference contains both wallet types
 assert_json '(.transactionTypes | length) == 6' 'Reference contains all 6 transaction types'
 assert_json '(.feeRules | length) >= 2 and (.feeRules[0].feeFlat | type == "string") and (.feeRules[0].typeCode | type == "string")' 'Reference includes active fee rules with string money fields'
 assert_json '(.riskRules | length) == 3 and (.riskRules[0].isActive | type == "boolean")' 'Reference includes all 3 risk rules with boolean isActive'
-assert_json '(.enums.walletStatuses | index("ACTIVE") != null) and (.enums.limitTypes | index("PER_TXN") != null)' 'Reference includes enum lists'
+assert_json '(.enums.walletStatuses | index("ACTIVE") != null) and (.enums.limitTypes | index("PER_TXN") != null) and (.enums.supportRequestTypes | index("TRANSACTION_REVERSAL") != null) and (.enums.supportRequestStatuses | index("OPEN") != null)' 'Reference includes enum lists'
 
 printf '\n%s\n' '----------------------------------------'
 printf 'Stage 3 reference test results: %d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"

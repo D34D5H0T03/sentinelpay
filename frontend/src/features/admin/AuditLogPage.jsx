@@ -99,6 +99,9 @@ export default function AuditLogPage() {
           <option value="CREATE_FEE_RULE">CREATE_FEE_RULE</option>
           <option value="UPDATE_FEE_RULE">UPDATE_FEE_RULE</option>
           <option value="DELETE_FEE_RULE">DELETE_FEE_RULE</option>
+          <option value="CREATE_SUPPORT_REQUEST">CREATE_SUPPORT_REQUEST</option>
+          <option value="CANCEL_SUPPORT_REQUEST">CANCEL_SUPPORT_REQUEST</option>
+          <option value="RESOLVE_SUPPORT_REQUEST">RESOLVE_SUPPORT_REQUEST</option>
         </Select>
 
         <Select
@@ -121,6 +124,7 @@ export default function AuditLogPage() {
           <option value="FRAUD_CASE">FRAUD_CASE</option>
           <option value="RISK_RULE">RISK_RULE</option>
           <option value="FEE_RULE">FEE_RULE</option>
+          <option value="SUPPORT_REQUEST">SUPPORT_REQUEST</option>
           <option value="SYSTEM">SYSTEM</option>
         </Select>
       </FilterBar>
