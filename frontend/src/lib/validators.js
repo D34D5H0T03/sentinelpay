@@ -5,6 +5,15 @@ export function isValidPhone(phone) {
   return /^01[3-9]\d{8}$/.test(String(phone).trim());
 }
 
+export function isValidWalletNo(walletNo) {
+  if (!walletNo) return false;
+  return /^[A-Za-z0-9-]{5,30}$/.test(String(walletNo).trim());
+}
+
+export function utf8ByteLength(str) {
+  return new TextEncoder().encode(String(str ?? '')).length;
+}
+
 export function isValidAmount(amount) {
   if (!amount) return false;
   const str = String(amount).trim();

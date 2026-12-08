@@ -58,7 +58,7 @@ const Select = forwardRef(function Select(
           {...props}
         >
           {placeholder && (
-            <option value="" disabled>
+            <option value="" disabled={required}>
               {placeholder}
             </option>
           )}

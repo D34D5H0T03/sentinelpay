@@ -30,12 +30,19 @@ export default function Topbar({
 
   const handleSignOut = async () => {
     setDropdownOpen(false);
-    await logout();
-    navigate('/login');
+    try {
+      await logout();
+    } finally {
+      navigate('/login');
+    }
   };
 
-  const primaryRole = user?.roles?.[0] || 'CUSTOMER';
+  const ROLE_PRECEDENCE = ['ADMIN', 'FRAUD_ANALYST', 'AUDITOR', 'AGENT', 'CUSTOMER'];
+  const userRoles = user?.roles || [];
+  const primaryRole =
+    ROLE_PRECEDENCE.find((r) => userRoles.includes(r)) || userRoles[0] || 'CUSTOMER';
   const roleLabel = ROLE_LABELS[primaryRole] || primaryRole;
+  const canViewProfile = userRoles.length > 0;
 
   return (
     <header className="sticky top-0 z-20 h-14 bg-surface border-b border-border flex items-center justify-between px-4 sm:px-6">
@@ -85,7 +92,7 @@ export default function Topbar({
                 <p className="text-12 text-text-muted">{roleLabel}</p>
               </div>
 
-              {primaryRole === 'CUSTOMER' && (
+              {canViewProfile && (
                 <Link
                   to="/profile"
                   onClick={() => setDropdownOpen(false)}

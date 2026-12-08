@@ -54,12 +54,15 @@ export function logout(req, res) {
 
 // GET /api/auth/me
 export function getMe(req, res) {
-  const { id, phone, status, roles, holder } = req.user;
+  const { id, phone, email, status, createdAt, lastLoginAt, roles, holder } = req.user;
 
   return res.status(200).json({
     id,
     phone,
+    email,
     status,
+    createdAt,
+    lastLoginAt,
     roles,
     holder,
   });

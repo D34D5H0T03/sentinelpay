@@ -13,6 +13,7 @@ import { useAsync } from '../../lib/useAsync';
 import * as adminApi from '../../api/admin';
 import * as fraudApi from '../../api/fraud';
 import { RISK_SEVERITIES, RISK_RULE_LABELS } from '../../lib/constants';
+import { getErrorMessage } from '../../lib/errors';
 
 export default function RiskRulesPage() {
   const { showToast } = useToast();
@@ -65,6 +66,20 @@ export default function RiskRulesPage() {
   };
 
   const handleSaveRule = async (rule) => {
+    const paramEntries = Object.entries(rule.params || {});
+    for (const [key, rawVal] of paramEntries) {
+      const trimmed = String(rawVal ?? '').trim();
+      const num = Number(trimmed);
+      if (!trimmed || !Number.isFinite(num) || num <= 0) {
+        showToast(`${key.replace(/_/g, ' ')} must be a positive number.`, 'error');
+        return;
+      }
+      if (key.endsWith('_fraction') && num > 1) {
+        showToast(`${key.replace(/_/g, ' ')} must be greater than 0 and at most 1.`, 'error');
+        return;
+      }
+    }
+
     setSavingId(rule.rule_id);
     try {
       await adminApi.updateRiskRule(rule.rule_id, {
@@ -75,7 +90,7 @@ export default function RiskRulesPage() {
       showToast(`Rule ${rule.rule_code} parameters saved.`, 'success');
       reload();
     } catch (err) {
-      showToast(err.message || 'Could not save rule.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setSavingId(null);
     }
@@ -88,7 +103,7 @@ export default function RiskRulesPage() {
       showToast(`Risk rules executed. ${res.alerts_created} new alerts triggered.`, 'success');
       reload();
     } catch (err) {
-      showToast(err.message || 'Could not run risk rules.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setRunningRules(false);
     }

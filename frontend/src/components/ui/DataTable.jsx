@@ -7,6 +7,7 @@ export default function DataTable({
   keyField = 'id',
   onRowClick,
   selectable = false,
+  isRowSelectable,
   selectedKeys = [],
   onSelectionChange,
   pagination,
@@ -14,18 +15,22 @@ export default function DataTable({
   emptyMessage = 'No records found.',
   className = '',
 }) {
+  const selectableRows = selectable
+    ? data.filter((item) => (isRowSelectable ? isRowSelectable(item) : true))
+    : [];
+
   const isAllSelected =
     selectable &&
-    data.length > 0 &&
-    data.every((item) => selectedKeys.includes(item[keyField]));
+    selectableRows.length > 0 &&
+    selectableRows.every((item) => selectedKeys.includes(item[keyField]));
 
   const handleSelectAll = (e) => {
     if (!onSelectionChange) return;
     if (e.target.checked) {
-      const allKeys = data.map((item) => item[keyField]);
-      onSelectionChange(Array.from(new Set([...selectedKeys, ...allKeys])));
+      const selectableKeys = selectableRows.map((item) => item[keyField]);
+      onSelectionChange(Array.from(new Set([...selectedKeys, ...selectableKeys])));
     } else {
-      const pageKeys = new Set(data.map((item) => item[keyField]));
+      const pageKeys = new Set(selectableRows.map((item) => item[keyField]));
       onSelectionChange(selectedKeys.filter((k) => !pageKeys.has(k)));
     }
   };
@@ -83,6 +88,7 @@ export default function DataTable({
             ) : (
               data.map((row, index) => {
                 const key = row[keyField] ?? index;
+                const rowCanSelect = selectable && (isRowSelectable ? isRowSelectable(row) : true);
                 const isSelected = selectable && selectedKeys.includes(key);
 
                 return (
@@ -105,9 +111,10 @@ export default function DataTable({
                         <input
                           type="checkbox"
                           checked={isSelected}
+                          disabled={!rowCanSelect}
                           onChange={(e) => handleSelectRow(key, e)}
                           aria-label={`Select row ${key}`}
-                          className="w-4 h-4 rounded-[4px] border-border-strong text-primary focus:ring-primary focus:ring-offset-0 cursor-pointer"
+                          className="w-4 h-4 rounded-[4px] border-border-strong text-primary focus:ring-primary focus:ring-offset-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         />
                       </td>
                     )}

@@ -12,7 +12,7 @@ import ErrorState from '../../components/ui/ErrorState';
 import { useAsync } from '../../lib/useAsync';
 import * as agentApi from '../../api/agent';
 import { formatDate } from '../../lib/format';
-import { TRANSACTION_STATUSES } from '../../lib/constants';
+import { TRANSACTION_STATUSES, TRANSACTION_TYPE_LABELS } from '../../lib/constants';
 
 export default function AgentHistoryPage() {
   const navigate = useNavigate();
@@ -23,21 +23,44 @@ export default function AgentHistoryPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
 
+  const { data: dashData } = useAsync(() => agentApi.dashboard(), []);
+  const floatWalletNo = dashData?.float_wallet?.wallet_no || null;
+
+  const isCreditForAgent = (r) => {
+    if (floatWalletNo) {
+      if (r.dest_ref === floatWalletNo) return true;
+      if (r.source_ref === floatWalletNo) return false;
+    }
+    return r.type_code === 'CASH_OUT' || r.type_code === 'FLOAT_LOAD';
+  };
+
+  const getCounterparty = (r) => {
+    if (floatWalletNo) {
+      if (r.dest_ref === floatWalletNo) return r.source_ref;
+      if (r.source_ref === floatWalletNo) return r.dest_ref;
+    }
+    return r.type_code === 'CASH_IN' ? r.dest_ref : r.source_ref;
+  };
+
   const {
     data: historyData,
     loading,
     error,
     reload,
   } = useAsync(
-    () =>
-      agentApi.history({
+    () => {
+      if (from && to && from > to) {
+        return Promise.resolve({ items: [], page: 1, pageSize: 10, total: 0 });
+      }
+      return agentApi.history({
         type: type || undefined,
         status: status || undefined,
         from: from || undefined,
         to: to || undefined,
         page,
         pageSize: 10,
-      }),
+      });
+    },
     [page, type, status, from, to]
   );
 
@@ -67,17 +90,16 @@ export default function AgentHistoryPage() {
       header: 'Operation',
       render: (r) => (
         <span className="font-medium text-text">
-          {r.type_code === 'CASH_IN' ? 'Cash in' : r.type_code === 'CASH_OUT' ? 'Cash out' : r.type_code}
+          {TRANSACTION_TYPE_LABELS[r.type_code] || r.type_code}
         </span>
       ),
     },
     {
       key: 'customer',
       header: 'Customer / Counterparty',
-      render: (r) => {
-        const counterparty = r.type_code === 'CASH_IN' ? r.dest_ref : r.source_ref;
-        return <span className="font-mono text-12 text-text-muted">{counterparty}</span>;
-      },
+      render: (r) => (
+        <span className="font-mono text-12 text-text-muted">{getCounterparty(r)}</span>
+      ),
     },
     {
       key: 'amount',
@@ -86,7 +108,7 @@ export default function AgentHistoryPage() {
       render: (r) => (
         <MoneyText
           amount={r.amount}
-          side={r.type_code === 'CASH_OUT' ? 'CREDIT' : 'DEBIT'}
+          side={isCreditForAgent(r) ? 'CREDIT' : 'DEBIT'}
           weight="medium"
         />
       ),
@@ -127,6 +149,7 @@ export default function AgentHistoryPage() {
           <option value="CASH_IN">Cash in</option>
           <option value="CASH_OUT">Cash out</option>
           <option value="FLOAT_LOAD">Float load</option>
+          <option value="REVERSAL">Reversal</option>
         </Select>
 
         <Select
@@ -148,8 +171,11 @@ export default function AgentHistoryPage() {
         <Input
           type="date"
           value={from}
+          max={to || undefined}
           onChange={(e) => {
-            setFrom(e.target.value);
+            const nextFrom = e.target.value;
+            setFrom(nextFrom);
+            if (to && nextFrom && nextFrom > to) setTo('');
             setPage(1);
           }}
           className="w-36"
@@ -158,8 +184,11 @@ export default function AgentHistoryPage() {
         <Input
           type="date"
           value={to}
+          min={from || undefined}
           onChange={(e) => {
-            setTo(e.target.value);
+            const nextTo = e.target.value;
+            if (from && nextTo && nextTo < from) setFrom('');
+            setTo(nextTo);
             setPage(1);
           }}
           className="w-36"

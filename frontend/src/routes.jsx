@@ -42,6 +42,8 @@ import RiskRulesPage from './features/admin/RiskRulesPage';
 import AdminTransactionsPage from './features/admin/AdminTransactionsPage';
 import LedgerPage from './features/admin/LedgerPage';
 import AuditLogPage from './features/admin/AuditLogPage';
+import HoldersKycPage from './features/admin/HoldersKycPage';
+import ReportsPage from './features/admin/ReportsPage';
 
 // Common
 import NotFoundPage from './features/common/NotFoundPage';
@@ -100,7 +102,7 @@ export default function AppRoutes() {
         <Route
           path="/dashboard"
           element={
-            <ProtectedRoute allowedRoles={['CUSTOMER', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['CUSTOMER']}>
               <CustomerDashboardPage />
             </ProtectedRoute>
           }
@@ -108,7 +110,7 @@ export default function AppRoutes() {
         <Route
           path="/wallets"
           element={
-            <ProtectedRoute allowedRoles={['CUSTOMER', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['CUSTOMER']}>
               <MyWalletsPage />
             </ProtectedRoute>
           }
@@ -116,7 +118,7 @@ export default function AppRoutes() {
         <Route
           path="/wallets/:id"
           element={
-            <ProtectedRoute allowedRoles={['CUSTOMER', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['CUSTOMER', 'ADMIN', 'AUDITOR']}>
               <WalletStatementPage />
             </ProtectedRoute>
           }
@@ -124,7 +126,7 @@ export default function AppRoutes() {
         <Route
           path="/send"
           element={
-            <ProtectedRoute allowedRoles={['CUSTOMER', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['CUSTOMER']}>
               <SendMoneyPage />
             </ProtectedRoute>
           }
@@ -132,7 +134,7 @@ export default function AppRoutes() {
         <Route
           path="/transactions"
           element={
-            <ProtectedRoute allowedRoles={['CUSTOMER', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['CUSTOMER']}>
               <TransactionHistoryPage />
             </ProtectedRoute>
           }
@@ -148,7 +150,7 @@ export default function AppRoutes() {
         <Route
           path="/beneficiaries"
           element={
-            <ProtectedRoute allowedRoles={['CUSTOMER', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['CUSTOMER']}>
               <BeneficiariesPage />
             </ProtectedRoute>
           }
@@ -156,7 +158,7 @@ export default function AppRoutes() {
         <Route
           path="/profile"
           element={
-            <ProtectedRoute allowedRoles={['CUSTOMER', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['CUSTOMER', 'AGENT', 'FRAUD_ANALYST', 'ADMIN', 'AUDITOR']}>
               <ProfilePage />
             </ProtectedRoute>
           }
@@ -166,7 +168,7 @@ export default function AppRoutes() {
         <Route
           path="/agent"
           element={
-            <ProtectedRoute allowedRoles={['AGENT', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['AGENT']}>
               <AgentDashboardPage />
             </ProtectedRoute>
           }
@@ -174,7 +176,7 @@ export default function AppRoutes() {
         <Route
           path="/agent/cash-in"
           element={
-            <ProtectedRoute allowedRoles={['AGENT', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['AGENT']}>
               <CashInPage />
             </ProtectedRoute>
           }
@@ -182,7 +184,7 @@ export default function AppRoutes() {
         <Route
           path="/agent/cash-out"
           element={
-            <ProtectedRoute allowedRoles={['AGENT', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['AGENT']}>
               <CashOutPage />
             </ProtectedRoute>
           }
@@ -190,7 +192,7 @@ export default function AppRoutes() {
         <Route
           path="/agent/history"
           element={
-            <ProtectedRoute allowedRoles={['AGENT', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['AGENT']}>
               <AgentHistoryPage />
             </ProtectedRoute>
           }
@@ -264,6 +266,14 @@ export default function AppRoutes() {
           }
         />
         <Route
+          path="/admin/holders"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <HoldersKycPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/admin/agents"
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
@@ -318,6 +328,14 @@ export default function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['ADMIN', 'AUDITOR']}>
               <AuditLogPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/reports"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'AUDITOR']}>
+              <ReportsPage />
             </ProtectedRoute>
           }
         />

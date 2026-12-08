@@ -8,6 +8,48 @@ import DemoAccounts from './DemoAccounts';
 import { isValidPhone } from '../../lib/validators';
 import { getErrorMessage } from '../../lib/errors';
 
+function isPathAllowedForUser(pathname, roles = []) {
+  if (!pathname || pathname === '/' || pathname === '/login' || pathname === '/register') {
+    return false;
+  }
+  if (
+    pathname.startsWith('/admin/transactions') ||
+    pathname.startsWith('/admin/ledger') ||
+    pathname.startsWith('/admin/audit') ||
+    pathname.startsWith('/admin/reports')
+  ) {
+    return roles.includes('ADMIN') || roles.includes('AUDITOR');
+  }
+  if (pathname.startsWith('/admin')) {
+    return roles.includes('ADMIN');
+  }
+  if (pathname.startsWith('/fraud')) {
+    return roles.includes('FRAUD_ANALYST') || roles.includes('ADMIN');
+  }
+  if (pathname.startsWith('/agent')) {
+    return roles.includes('AGENT');
+  }
+  if (pathname.startsWith('/transactions/')) {
+    return ['CUSTOMER', 'ADMIN', 'AGENT', 'FRAUD_ANALYST', 'AUDITOR'].some((r) => roles.includes(r));
+  }
+  if (pathname.startsWith('/wallets/')) {
+    return roles.includes('CUSTOMER') || roles.includes('ADMIN') || roles.includes('AUDITOR');
+  }
+  if (pathname.startsWith('/profile')) {
+    return roles.length > 0;
+  }
+  if (
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/wallets') ||
+    pathname.startsWith('/send') ||
+    pathname.startsWith('/transactions') ||
+    pathname.startsWith('/beneficiaries')
+  ) {
+    return roles.includes('CUSTOMER');
+  }
+  return true;
+}
+
 export default function LoginPage() {
   const { login, getRoleHome } = useAuth();
   const navigate = useNavigate();
@@ -53,7 +95,11 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const loggedUser = await login(phone, password);
-      const destination = location.state?.from?.pathname || getRoleHome(loggedUser);
+      const from = location.state?.from;
+      const canReturn = from?.pathname && isPathAllowedForUser(from.pathname, loggedUser?.roles || []);
+      const destination = canReturn
+        ? `${from.pathname}${from.search || ''}${from.hash || ''}`
+        : getRoleHome(loggedUser);
       navigate(destination, { replace: true });
     } catch (err) {
       setFormError(getErrorMessage(err));

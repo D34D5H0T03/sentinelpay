@@ -16,7 +16,7 @@ import { useAsync } from '../../lib/useAsync';
 import * as walletsApi from '../../api/wallets';
 import * as benApi from '../../api/beneficiaries';
 import * as txApi from '../../api/transactions';
-import { isValidPhone, isValidAmount } from '../../lib/validators';
+import { isValidWalletNo, isValidAmount } from '../../lib/validators';
 import { getErrorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/format';
 import { subtractMoney } from '../../lib/money';
@@ -45,6 +45,7 @@ export default function SendMoneyPage() {
 
   // Idempotency key per form lifecycle
   const idempotencyKeyRef = useRef(crypto.randomUUID());
+  const lookupRequestIdRef = useRef(0);
 
   // Load wallets and beneficiaries
   const {
@@ -74,17 +75,22 @@ export default function SendMoneyPage() {
       setLookupError('Enter a wallet number to check.');
       return;
     }
+    const reqId = ++lookupRequestIdRef.current;
     setLookupLoading(true);
     setLookupError('');
     setRecipientLookup(null);
 
     try {
       const data = await walletsApi.lookupWallet(cleanNo);
+      if (reqId !== lookupRequestIdRef.current) return;
       setRecipientLookup(data);
     } catch (err) {
+      if (reqId !== lookupRequestIdRef.current) return;
       setLookupError(getErrorMessage(err));
     } finally {
-      setLookupLoading(false);
+      if (reqId === lookupRequestIdRef.current) {
+        setLookupLoading(false);
+      }
     }
   };
 
@@ -105,8 +111,8 @@ export default function SendMoneyPage() {
     if (!fromWalletId) errs.fromWalletId = 'Select a source wallet.';
     if (!recipientWalletNo) {
       errs.recipientWalletNo = 'Recipient wallet number is required.';
-    } else if (!isValidPhone(recipientWalletNo) && !recipientWalletNo.startsWith('AG-')) {
-      errs.recipientWalletNo = 'Enter a valid wallet number.';
+    } else if (!isValidWalletNo(recipientWalletNo)) {
+      errs.recipientWalletNo = 'Enter a valid wallet number (e.g. 01XXXXXXXXX, W12345678, or AG-DHK-001).';
     }
     if (!amount) {
       errs.amount = 'Amount is required.';
@@ -236,7 +242,6 @@ export default function SendMoneyPage() {
                 onChange={handleBeneficiarySelect}
                 placeholder="Select a saved beneficiary (optional)"
               >
-                <option value="">Select a saved beneficiary</option>
                 {beneficiaries.map((b) => (
                   <option key={b.beneficiary_id} value={b.beneficiary_id}>
                     {b.nickname} ({b.wallet_no})
@@ -254,6 +259,8 @@ export default function SendMoneyPage() {
                   type="text"
                   value={recipientWalletNo}
                   onChange={(e) => {
+                    lookupRequestIdRef.current++;
+                    setLookupLoading(false);
                     setRecipientWalletNo(e.target.value);
                     setRecipientLookup(null);
                     setLookupError('');

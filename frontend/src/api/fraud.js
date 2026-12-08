@@ -3,6 +3,7 @@ import { request } from './http';
 import { db } from '../mock/db';
 import { delay } from '../mock/delay';
 import { me } from './auth';
+import { RISK_RULE_LABELS } from '../lib/constants';
 
 function adaptAlert(a) {
   if (!a) return a;
@@ -261,7 +262,8 @@ export async function listCases(filters = {}) {
   };
 }
 
-export async function createCase({ alertIds }) {
+export async function createCase({ alertIds, note }) {
+  const cleanNote = typeof note === 'string' && note.trim() ? note.trim() : undefined;
   if (USE_MOCK) {
     await delay();
     const currentUser = await me();
@@ -278,7 +280,7 @@ export async function createCase({ alertIds }) {
       opened_at: now,
       closed_at: null,
       alert_ids: alertIds || [],
-      note: 'Case created from flagged risk alerts.',
+      note: cleanNote || 'Case created from flagged risk alerts.',
     };
     db.fraudCases.push(newCase);
 
@@ -300,13 +302,15 @@ export async function createCase({ alertIds }) {
       actor_user_id: currentUser ? currentUser.user_id : 2,
       actor: currentUser ? currentUser.name : 'Farhana Yasmin',
       event_type: 'ASSIGNED',
-      body: `Case created with ${alertIds?.length || 0} linked alerts.`,
+      body: cleanNote || `Case created with ${alertIds?.length || 0} linked alerts.`,
       created_at: now,
     });
 
     return newCase;
   }
-  const created = await request('POST', '/fraud/cases', { alertIds });
+  const body = { alertIds };
+  if (cleanNote) body.note = cleanNote;
+  const created = await request('POST', '/fraud/cases', body);
   return adaptCaseDetail(created);
 }
 
@@ -543,14 +547,15 @@ export async function stats() {
   const s = await request('GET', '/fraud/stats');
   return {
     alerts_by_rule: (s.alertsByRule || []).map((r) => ({
-      name: r.ruleCode,
+      name: RISK_RULE_LABELS[r.ruleCode] || r.ruleCode,
       rule_code: r.ruleCode,
       description: r.description,
       count: r.count,
     })),
     alerts_per_day: s.alertsPerDay || [],
     false_positive_rate: (s.falsePositiveRate || []).map((r) => ({
-      rule: r.ruleCode,
+      rule: RISK_RULE_LABELS[r.ruleCode] || r.ruleCode,
+      rule_code: r.ruleCode,
       description: r.description,
       total: r.total,
       falsePositives: r.falsePositives,
@@ -561,13 +566,15 @@ export async function stats() {
       name: a.name,
       phone: a.phone,
       email: a.email,
+      status: a.status ?? 'ACTIVE',
       open_cases: a.openCases,
       closed_cases: a.closedCases,
     })),
   };
 }
 
-export async function runRules() {
+export async function runRules({ asOf } = {}) {
+  const cleanAsOf = typeof asOf === 'string' && asOf.trim() ? asOf.trim() : undefined;
   if (USE_MOCK) {
     await delay(600);
     // Simulates running detection engines
@@ -601,7 +608,8 @@ export async function runRules() {
 
     return { alerts_created: 1 };
   }
-  const res = await request('POST', '/fraud/run', {});
+  const body = cleanAsOf ? { asOf: cleanAsOf } : {};
+  const res = await request('POST', '/fraud/run', body);
   return {
     alerts_created: res.alertsCreated ?? 0,
     as_of: res.asOf ?? null,

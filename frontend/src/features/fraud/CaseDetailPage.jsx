@@ -13,9 +13,11 @@ import Timeline from '../../components/ui/Timeline';
 import Skeleton from '../../components/ui/Skeleton';
 import ErrorState from '../../components/ui/ErrorState';
 import { useToast } from '../../components/ui/Toast';
+import { useAuth } from '../../auth/AuthContext';
 import { useAsync } from '../../lib/useAsync';
 import * as fraudApi from '../../api/fraud';
 import { formatDate } from '../../lib/format';
+import { getErrorMessage } from '../../lib/errors';
 import {
   CASE_OUTCOMES,
   CASE_OUTCOME_LABELS,
@@ -24,7 +26,9 @@ import {
 
 export default function CaseDetailPage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const { showToast } = useToast();
+  const isAnalyst = Boolean(user?.roles?.includes('FRAUD_ANALYST'));
 
   const {
     data: fraudCase,
@@ -34,7 +38,9 @@ export default function CaseDetailPage() {
   } = useAsync(() => fraudApi.getCase(id), [id]);
 
   const { data: statsData } = useAsync(() => fraudApi.stats(), []);
-  const analysts = statsData?.open_cases_per_analyst || [];
+  const analysts = (statsData?.open_cases_per_analyst || []).filter(
+    (a) => !a.status || a.status === 'ACTIVE'
+  );
 
   // Add note form state
   const [noteBody, setNoteBody] = useState('');
@@ -46,21 +52,44 @@ export default function CaseDetailPage() {
   const [closeNote, setCloseNote] = useState('');
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState('');
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const isClosed = fraudCase?.status === 'CLOSED';
 
+  const handleOpenCloseModal = () => {
+    setOutcome('CONFIRMED_FRAUD');
+    setCloseNote('');
+    setCloseError('');
+    setCloseModalOpen(true);
+  };
+
+  const handleCloseCloseModal = () => {
+    setCloseModalOpen(false);
+    setOutcome('CONFIRMED_FRAUD');
+    setCloseNote('');
+    setCloseError('');
+  };
+
   const handleAddNote = async (e) => {
     e.preventDefault();
-    if (!noteBody.trim()) return;
+    const cleanNote = noteBody.trim();
+    if (cleanNote.length < 2) {
+      showToast('Note must be at least 2 characters.', 'error');
+      return;
+    }
+    if (cleanNote.length > 2000) {
+      showToast('Note must not exceed 2000 characters.', 'error');
+      return;
+    }
 
     setAddingNote(true);
     try {
-      await fraudApi.addCaseEvent(id, { body: noteBody.trim() });
+      await fraudApi.addCaseEvent(id, { body: cleanNote });
       showToast('Note added to case event log.', 'success');
       setNoteBody('');
       reload();
     } catch (err) {
-      showToast(err.message || 'Could not add note.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setAddingNote(false);
     }
@@ -68,20 +97,25 @@ export default function CaseDetailPage() {
 
   const handleCloseCase = async (e) => {
     e.preventDefault();
-    if (!closeNote.trim()) {
-      setCloseError('A closing summary note is required.');
+    const cleanCloseNote = closeNote.trim();
+    if (cleanCloseNote.length < 2) {
+      setCloseError('Closing note must be at least 2 characters.');
+      return;
+    }
+    if (cleanCloseNote.length > 1000) {
+      setCloseError('Closing note must not exceed 1000 characters.');
       return;
     }
 
     setClosing(true);
     setCloseError('');
     try {
-      await fraudApi.closeCase(id, { outcome, note: closeNote.trim() });
+      await fraudApi.closeCase(id, { outcome, note: cleanCloseNote });
       showToast('Case closed successfully.', 'info');
-      setCloseModalOpen(false);
+      handleCloseCloseModal();
       reload();
     } catch (err) {
-      setCloseError(err.message || 'Could not close case.');
+      setCloseError(getErrorMessage(err));
     } finally {
       setClosing(false);
     }
@@ -95,7 +129,22 @@ export default function CaseDetailPage() {
       showToast('Analyst reassigned.', 'success');
       reload();
     } catch (err) {
-      showToast(err.message || 'Could not reassign analyst.', 'error');
+      showToast(getErrorMessage(err), 'error');
+    }
+  };
+
+  const handleStatusChange = async (e) => {
+    const nextStatus = e.target.value;
+    if (!nextStatus || nextStatus === fraudCase?.status) return;
+    setUpdatingStatus(true);
+    try {
+      await fraudApi.updateCase(id, { status: nextStatus });
+      showToast(`Case status set to ${nextStatus}.`, 'success');
+      reload();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setUpdatingStatus(false);
     }
   };
 
@@ -168,8 +217,9 @@ export default function CaseDetailPage() {
         backTo="/fraud/cases"
         backLabel="Back to Cases"
         action={
+          isAnalyst &&
           !isClosed && (
-            <Button variant="primary" onClick={() => setCloseModalOpen(true)}>
+            <Button variant="primary" onClick={handleOpenCloseModal}>
               <CheckCircle2 size={16} />
               <span>Close case</span>
             </Button>
@@ -180,8 +230,20 @@ export default function CaseDetailPage() {
       {/* Header Case Details Card */}
       <Card>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-border gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={fraudCase.status} />
+            {isAnalyst && !isClosed && (
+              <Select
+                aria-label="Case investigation status"
+                value={fraudCase.status}
+                onChange={handleStatusChange}
+                disabled={updatingStatus}
+                className="w-40"
+              >
+                <option value="OPEN">OPEN</option>
+                <option value="INVESTIGATING">INVESTIGATING</option>
+              </Select>
+            )}
             {fraudCase.outcome && (
               <span className="text-12 font-semibold text-text px-2 py-0.5 rounded-[4px] bg-neutral-bg">
                 Outcome: {CASE_OUTCOME_LABELS[fraudCase.outcome] || fraudCase.outcome}
@@ -191,7 +253,7 @@ export default function CaseDetailPage() {
 
           <div className="flex items-center gap-2">
             <span className="text-12 font-medium text-text-muted">Assigned analyst:</span>
-            {!isClosed ? (
+            {isAnalyst && !isClosed ? (
               <Select
                 value={fraudCase.assigned_analyst_id ? String(fraudCase.assigned_analyst_id) : ''}
                 onChange={handleAnalystChange}
@@ -211,7 +273,9 @@ export default function CaseDetailPage() {
                   )}
               </Select>
             ) : (
-              <span className="text-14 font-medium text-text">{fraudCase.assigned_analyst_name}</span>
+              <span className="text-14 font-medium text-text">
+                {fraudCase.assigned_analyst_name || 'Unassigned'}
+              </span>
             )}
           </div>
         </div>
@@ -240,13 +304,15 @@ export default function CaseDetailPage() {
       </Card>
 
       {/* Add Note Form (if open) */}
-      {!isClosed && (
+      {isAnalyst && !isClosed && (
         <Card title="Add analyst log note">
           <form onSubmit={handleAddNote} className="space-y-3">
             <Textarea
               value={noteBody}
               onChange={(e) => setNoteBody(e.target.value)}
               placeholder="Record findings, interview notes, or recommendations..."
+              minLength={2}
+              maxLength={2000}
               rows={3}
               required
             />
@@ -268,7 +334,7 @@ export default function CaseDetailPage() {
       {/* Close Case Modal */}
       <Modal
         isOpen={closeModalOpen}
-        onClose={() => setCloseModalOpen(false)}
+        onClose={handleCloseCloseModal}
         title={`Close case ${fraudCase.case_no}`}
       >
         <form onSubmit={handleCloseCase} className="space-y-4">
@@ -300,6 +366,8 @@ export default function CaseDetailPage() {
             value={closeNote}
             onChange={(e) => setCloseNote(e.target.value)}
             placeholder="Document evidence supporting this conclusion..."
+            minLength={2}
+            maxLength={1000}
             rows={3}
             required
           />
@@ -308,7 +376,7 @@ export default function CaseDetailPage() {
             <Button
               variant="secondary"
               type="button"
-              onClick={() => setCloseModalOpen(false)}
+              onClick={handleCloseCloseModal}
               disabled={closing}
             >
               Cancel

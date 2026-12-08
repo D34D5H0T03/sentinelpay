@@ -57,8 +57,11 @@ export default function AdminTransactionsPage() {
     error,
     reload,
   } = useAsync(
-    () =>
-      adminApi.listAllTransactions({
+    () => {
+      if (from && to && from > to) {
+        return Promise.resolve({ items: [], page: 1, pageSize: 10, total: 0 });
+      }
+      return adminApi.listAllTransactions({
         type: type || undefined,
         status: status || undefined,
         from: from || undefined,
@@ -66,21 +69,29 @@ export default function AdminTransactionsPage() {
         search: search || undefined,
         page,
         pageSize: 10,
-      }),
+      });
+    },
     [page, type, status, from, to, search]
   );
 
   const handleOpenDetail = async (tx) => {
     setDetailTxId(tx.transaction_id);
+    setDetailData(null);
     setDetailLoading(true);
     try {
       const data = await txApi.get(tx.transaction_id);
       setDetailData(data);
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
+      setDetailTxId(null);
     } finally {
       setDetailLoading(false);
     }
+  };
+
+  const handleCloseDetail = () => {
+    setDetailTxId(null);
+    setDetailData(null);
   };
 
   const handleOpenReverse = (tx) => {
@@ -183,7 +194,7 @@ export default function AdminTransactionsPage() {
             <Eye size={14} />
           </Button>
 
-          {isAdmin && r.status === 'COMPLETED' && (
+          {isAdmin && r.status === 'COMPLETED' && r.type_code !== 'REVERSAL' && (
             <Button
               variant="ghost"
               size="sm"
@@ -211,6 +222,7 @@ export default function AdminTransactionsPage() {
         <Input
           placeholder="Search by reference or wallet..."
           value={search}
+          maxLength={40}
           onChange={(e) => {
             setSearch(e.target.value);
             setPage(1);
@@ -253,8 +265,11 @@ export default function AdminTransactionsPage() {
         <Input
           type="date"
           value={from}
+          max={to || undefined}
           onChange={(e) => {
-            setFrom(e.target.value);
+            const nextFrom = e.target.value;
+            setFrom(nextFrom);
+            if (to && nextFrom && nextFrom > to) setTo('');
             setPage(1);
           }}
           className="w-36"
@@ -263,8 +278,11 @@ export default function AdminTransactionsPage() {
         <Input
           type="date"
           value={to}
+          min={from || undefined}
           onChange={(e) => {
-            setTo(e.target.value);
+            const nextTo = e.target.value;
+            if (from && nextTo && nextTo < from) setFrom('');
+            setTo(nextTo);
             setPage(1);
           }}
           className="w-36"
@@ -294,7 +312,7 @@ export default function AdminTransactionsPage() {
       {/* Transaction Detail Modal */}
       <Modal
         isOpen={Boolean(detailTxId)}
-        onClose={() => setDetailTxId(null)}
+        onClose={handleCloseDetail}
         title="Transaction details"
         maxWidth="max-w-xl"
       >
@@ -333,7 +351,7 @@ export default function AdminTransactionsPage() {
             </KeyValue>
 
             <div className="pt-2 flex justify-between items-center border-t border-border">
-              {isAdmin && detailData.status === 'COMPLETED' ? (
+              {isAdmin && detailData.status === 'COMPLETED' && detailData.type_code !== 'REVERSAL' ? (
                 <Button
                   variant="danger"
                   size="sm"
@@ -343,7 +361,7 @@ export default function AdminTransactionsPage() {
                   <span>Reverse transaction</span>
                 </Button>
               ) : <div />}
-              <Button variant="secondary" onClick={() => setDetailTxId(null)}>
+              <Button variant="secondary" onClick={handleCloseDetail}>
                 Close
               </Button>
             </div>

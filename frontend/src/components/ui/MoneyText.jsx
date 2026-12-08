@@ -36,7 +36,11 @@ export default function MoneyText({
     semibold: 'font-semibold',
   };
 
-  const formatted = formatMoney(amount);
+  const displayAmount =
+    (isCredit || isDebit) && amount !== null && amount !== undefined
+      ? String(amount).trim().replace(/^-/, '')
+      : amount;
+  const formatted = formatMoney(displayAmount);
 
   return (
     <span

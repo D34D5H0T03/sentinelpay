@@ -9,6 +9,7 @@ import Timeline from '../../components/ui/Timeline';
 import Skeleton from '../../components/ui/Skeleton';
 import ErrorState from '../../components/ui/ErrorState';
 import { useAsync } from '../../lib/useAsync';
+import { useAuth } from '../../auth/AuthContext';
 import * as txApi from '../../api/transactions';
 import { formatDate } from '../../lib/format';
 import { TRANSACTION_TYPE_LABELS } from '../../lib/constants';
@@ -16,6 +17,16 @@ import { getErrorMessage } from '../../lib/errors';
 
 export default function TransactionReceiptPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+
+  const userRoles = user?.roles || [];
+  const backTarget = userRoles.includes('CUSTOMER')
+    ? { to: '/transactions', label: 'Back to Transactions' }
+    : userRoles.includes('AGENT')
+      ? { to: '/agent/history', label: 'Back to History' }
+      : userRoles.includes('FRAUD_ANALYST')
+        ? { to: '/fraud/alerts', label: 'Back to Alerts' }
+        : { to: '/admin/transactions', label: 'Back to Transactions' };
 
   const {
     data: txn,
@@ -53,8 +64,8 @@ export default function TransactionReceiptPage() {
       <PageHeader
         title="Transaction receipt"
         subtitle={`Reference: ${txn.reference_no}`}
-        backTo="/transactions"
-        backLabel="Back to Transactions"
+        backTo={backTarget.to}
+        backLabel={backTarget.label}
       />
 
       {/* Main Receipt Card */}

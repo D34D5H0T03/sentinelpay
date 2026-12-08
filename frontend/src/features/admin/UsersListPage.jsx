@@ -28,16 +28,30 @@ export default function UsersListPage() {
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
 
-  // Staff creation modal
-  const [staffModalOpen, setStaffModalOpen] = useState(false);
-  const [staffForm, setStaffForm] = useState({
+  const EMPTY_STAFF_FORM = {
     phone: '',
     email: '',
     password: '',
     role: 'FRAUD_ANALYST',
-  });
+  };
+
+  // Staff creation modal
+  const [staffModalOpen, setStaffModalOpen] = useState(false);
+  const [staffForm, setStaffForm] = useState(EMPTY_STAFF_FORM);
   const [creatingStaff, setCreatingStaff] = useState(false);
   const [staffError, setStaffError] = useState('');
+
+  const handleOpenCreateStaff = () => {
+    setStaffForm(EMPTY_STAFF_FORM);
+    setStaffError('');
+    setStaffModalOpen(true);
+  };
+
+  const handleCloseCreateStaff = () => {
+    setStaffModalOpen(false);
+    setStaffForm(EMPTY_STAFF_FORM);
+    setStaffError('');
+  };
 
   const {
     data: usersData,
@@ -88,8 +102,7 @@ export default function UsersListPage() {
         roles: [staffForm.role],
       });
       showToast('Staff user created.', 'success');
-      setStaffModalOpen(false);
-      setStaffForm({ phone: '', email: '', password: '', role: 'FRAUD_ANALYST' });
+      handleCloseCreateStaff();
       reload();
     } catch (err) {
       setStaffError(getErrorMessage(err));
@@ -151,7 +164,7 @@ export default function UsersListPage() {
         title="User accounts"
         subtitle="Manage customers, agents, analysts, and administrative staff"
         action={
-          <Button variant="primary" onClick={() => setStaffModalOpen(true)}>
+          <Button variant="primary" onClick={handleOpenCreateStaff}>
             <UserPlus size={16} />
             <span>Create staff user</span>
           </Button>
@@ -162,6 +175,7 @@ export default function UsersListPage() {
         <Input
           placeholder="Search by name, phone, or email..."
           value={search}
+          maxLength={60}
           onChange={(e) => {
             setSearch(e.target.value);
             setPage(1);
@@ -223,7 +237,7 @@ export default function UsersListPage() {
       {/* Create Staff User Modal */}
       <Modal
         isOpen={staffModalOpen}
-        onClose={() => setStaffModalOpen(false)}
+        onClose={handleCloseCreateStaff}
         title="Create staff user"
       >
         <form onSubmit={handleCreateStaff} className="space-y-4">
@@ -278,7 +292,7 @@ export default function UsersListPage() {
             <Button
               variant="secondary"
               type="button"
-              onClick={() => setStaffModalOpen(false)}
+              onClick={handleCloseCreateStaff}
               disabled={creatingStaff}
             >
               Cancel

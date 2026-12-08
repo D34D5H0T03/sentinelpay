@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldAlert, ShieldCheck, XCircle, Sliders } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, XCircle, Sliders, Trash2 } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader';
 import DataTable from '../../components/ui/DataTable';
 import FilterBar from '../../components/ui/FilterBar';
@@ -15,7 +15,9 @@ import ErrorState from '../../components/ui/ErrorState';
 import { useToast } from '../../components/ui/Toast';
 import { useAsync } from '../../lib/useAsync';
 import * as adminApi from '../../api/admin';
-import { formatDate, formatMoney } from '../../lib/format';
+import { formatDate, formatMoney, getDhakaToday, addDaysToDateString } from '../../lib/format';
+import { getErrorMessage } from '../../lib/errors';
+import { isValidAmount } from '../../lib/validators';
 import { LIMIT_TYPES, LIMIT_TYPE_LABELS } from '../../lib/constants';
 
 export default function WalletsListPage() {
@@ -37,7 +39,17 @@ export default function WalletsListPage() {
   // Add Limit Form
   const [newLimitType, setNewLimitType] = useState('PER_TXN');
   const [newLimitAmount, setNewLimitAmount] = useState('');
+  const [newLimitFrom, setNewLimitFrom] = useState(getDhakaToday());
+  const [newLimitTo, setNewLimitTo] = useState('');
   const [addingLimit, setAddingLimit] = useState(false);
+
+  // End Limit inline prompt
+  const [endTarget, setEndTarget] = useState(null); // { limit_type, effective_from, effective_to }
+  const [endingLimit, setEndingLimit] = useState(false);
+
+  // Delete Future Limit inline prompt
+  const [deleteTarget, setDeleteTarget] = useState(null); // { limit_type, effective_from }
+  const [deletingLimit, setDeletingLimit] = useState(false);
 
   const {
     data: walletsData,
@@ -59,11 +71,15 @@ export default function WalletsListPage() {
     setLimitsWallet(wallet);
     setLimitsLoading(true);
     setNewLimitAmount('');
+    setNewLimitFrom(getDhakaToday());
+    setNewLimitTo('');
+    setEndTarget(null);
+    setDeleteTarget(null);
     try {
       const data = await adminApi.listLimits(wallet.wallet_id);
       setLimitsList(data);
     } catch (err) {
-      showToast(err.message || 'Could not load limits.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setLimitsLoading(false);
     }
@@ -71,34 +87,95 @@ export default function WalletsListPage() {
 
   const handleAddLimit = async (e) => {
     e.preventDefault();
-    if (!newLimitAmount.trim() || !limitsWallet) return;
+    if (!limitsWallet) return;
+    const cleanAmt = newLimitAmount.trim();
+    if (!isValidAmount(cleanAmt)) {
+      showToast('Enter a valid limit amount greater than zero.', 'error');
+      return;
+    }
+    if (!newLimitFrom) {
+      showToast('Effective from date is required.', 'error');
+      return;
+    }
+    if (newLimitTo && newLimitTo <= newLimitFrom) {
+      showToast('Effective to date must be strictly after effective from date.', 'error');
+      return;
+    }
     setAddingLimit(true);
     try {
       await adminApi.addLimit(limitsWallet.wallet_id, {
         limit_type: newLimitType,
-        max_amount: newLimitAmount.trim(),
-        effective_from: new Date().toISOString().slice(0, 10),
+        max_amount: cleanAmt,
+        effective_from: newLimitFrom,
+        effective_to: newLimitTo || undefined,
       });
       showToast('Limit added successfully.', 'success');
       const updated = await adminApi.listLimits(limitsWallet.wallet_id);
       setLimitsList(updated);
       setNewLimitAmount('');
+      setNewLimitTo('');
     } catch (err) {
-      showToast(err.message || 'Could not add limit.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setAddingLimit(false);
     }
   };
 
-  const handleEndLimit = async (type, from) => {
-    if (!limitsWallet) return;
+  const handleStartEndLimit = (limit) => {
+    const dhakaToday = getDhakaToday();
+    const minEnd = addDaysToDateString(limit.effective_from, 1);
+    const defaultEnd = limit.effective_from < dhakaToday ? dhakaToday : minEnd;
+    setDeleteTarget(null);
+    setEndTarget({
+      limit_type: limit.limit_type,
+      effective_from: limit.effective_from,
+      effective_to: defaultEnd,
+      min_end: minEnd,
+    });
+  };
+
+  const handleConfirmDeleteLimit = async () => {
+    if (!limitsWallet || !deleteTarget) return;
+    setDeletingLimit(true);
     try {
-      await adminApi.endLimit(limitsWallet.wallet_id, type, from);
-      showToast('Limit ended.', 'info');
+      await adminApi.deleteLimit(
+        limitsWallet.wallet_id,
+        deleteTarget.limit_type,
+        deleteTarget.effective_from
+      );
+      showToast('Scheduled future limit deleted.', 'success');
+      setDeleteTarget(null);
       const updated = await adminApi.listLimits(limitsWallet.wallet_id);
       setLimitsList(updated);
     } catch (err) {
-      showToast(err.message || 'Could not end limit.', 'error');
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setDeletingLimit(false);
+    }
+  };
+
+  const handleConfirmEndLimit = async () => {
+    if (!limitsWallet || !endTarget) return;
+    if (endTarget.effective_to <= endTarget.effective_from) {
+      showToast('End date must be strictly after effective from date.', 'error');
+      return;
+    }
+    setEndingLimit(true);
+    try {
+      await adminApi.endLimit(
+        limitsWallet.wallet_id,
+        endTarget.limit_type,
+        endTarget.effective_from,
+        endTarget.effective_to
+      );
+      showToast('Limit ended.', 'info');
+      setEndTarget(null);
+      const updated = await adminApi.listLimits(limitsWallet.wallet_id);
+      setLimitsList(updated);
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setEndingLimit(false);
     }
   };
 
@@ -111,7 +188,7 @@ export default function WalletsListPage() {
       setStatusTarget(null);
       reload();
     } catch (err) {
-      showToast(err.message || 'Status change failed.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setStatusUpdating(false);
     }
@@ -228,6 +305,7 @@ export default function WalletsListPage() {
         <Input
           placeholder="Search by wallet number, holder or label..."
           value={search}
+          maxLength={60}
           onChange={(e) => {
             setSearch(e.target.value);
             setPage(1);
@@ -317,24 +395,123 @@ export default function WalletsListPage() {
                           {limit.effective_to || 'Indefinite'}
                         </td>
                         <td className="px-3.5 py-2 text-right">
-                          {!limit.effective_to ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleEndLimit(limit.limit_type, limit.effective_from)}
-                              className="text-danger"
-                            >
-                              End limit
-                            </Button>
-                          ) : (
-                            <span className="text-12 text-text-muted">Expired</span>
-                          )}
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {!limit.effective_to ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleStartEndLimit(limit)}
+                                className="text-danger"
+                              >
+                                End limit
+                              </Button>
+                            ) : (
+                              <span className="text-12 text-text-muted">Ended</span>
+                            )}
+                            {limit.effective_from > getDhakaToday() && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setEndTarget(null);
+                                  setDeleteTarget({
+                                    limit_type: limit.limit_type,
+                                    effective_from: limit.effective_from,
+                                  });
+                                }}
+                                className="text-danger"
+                                title="Delete scheduled future limit"
+                              >
+                                <Trash2 size={14} />
+                                <span>Delete</span>
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))
                   )}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {/* End Limit Date Picker */}
+          {endTarget && (
+            <div className="p-3.5 bg-danger-bg/40 border border-danger/30 rounded-[6px] space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-14 font-semibold text-text">
+                  End {LIMIT_TYPE_LABELS[endTarget.limit_type] || endTarget.limit_type} limit (started {endTarget.effective_from})
+                </h4>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                <Input
+                  label="Effective end date"
+                  type="date"
+                  value={endTarget.effective_to}
+                  min={endTarget.min_end}
+                  onChange={(e) =>
+                    setEndTarget((prev) => ({ ...prev, effective_to: e.target.value }))
+                  }
+                  className="sm:w-48"
+                  required
+                />
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setEndTarget(null)}
+                    disabled={endingLimit}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    onClick={handleConfirmEndLimit}
+                    loading={endingLimit}
+                    loadingText="Ending..."
+                  >
+                    Confirm end date
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Delete Future Limit Prompt */}
+          {deleteTarget && (
+            <div className="p-3.5 bg-danger-bg/40 border border-danger/30 rounded-[6px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-14 text-text">
+                Delete scheduled{' '}
+                <span className="font-semibold">
+                  {LIMIT_TYPE_LABELS[deleteTarget.limit_type] || deleteTarget.limit_type}
+                </span>{' '}
+                limit starting <span className="font-mono">{deleteTarget.effective_from}</span>?
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setDeleteTarget(null)}
+                  disabled={deletingLimit}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={handleConfirmDeleteLimit}
+                  loading={deletingLimit}
+                  loadingText="Deleting..."
+                >
+                  Confirm delete
+                </Button>
+              </div>
             </div>
           )}
 
@@ -362,6 +539,28 @@ export default function WalletsListPage() {
                 onChange={(e) => setNewLimitAmount(e.target.value)}
                 placeholder="25000.00"
                 required
+              />
+
+              <Input
+                label="Effective from date"
+                type="date"
+                value={newLimitFrom}
+                onChange={(e) => {
+                  const nextFrom = e.target.value;
+                  setNewLimitFrom(nextFrom);
+                  if (newLimitTo && nextFrom && newLimitTo <= nextFrom) {
+                    setNewLimitTo('');
+                  }
+                }}
+                required
+              />
+
+              <Input
+                label="Effective to date (optional)"
+                type="date"
+                value={newLimitTo}
+                min={newLimitFrom ? addDaysToDateString(newLimitFrom, 1) : undefined}
+                onChange={(e) => setNewLimitTo(e.target.value)}
               />
             </div>
 

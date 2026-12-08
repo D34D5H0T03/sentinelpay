@@ -35,15 +35,21 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    await authApi.logout();
-    setUser(null);
+    try {
+      await authApi.logout();
+    } finally {
+      setUser(null);
+    }
   };
+
+  const ROLE_PRECEDENCE = ['ADMIN', 'FRAUD_ANALYST', 'AUDITOR', 'AGENT', 'CUSTOMER'];
 
   const getRoleHome = (customUser = user) => {
     if (!customUser || !customUser.roles || customUser.roles.length === 0) {
       return '/login';
     }
-    const primaryRole = customUser.roles[0];
+    const primaryRole =
+      ROLE_PRECEDENCE.find((r) => customUser.roles.includes(r)) || customUser.roles[0];
     return ROLE_HOME[primaryRole] || '/dashboard';
   };
 

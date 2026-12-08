@@ -62,27 +62,33 @@ export default function FraudAnalyticsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Alerts by Rule Bar Chart */}
         <Card title="Alerts by detection rule" subtitle="Distribution across active risk models">
-          <div className="h-64 w-full pt-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={stats.alerts_by_rule || []} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#283646' : '#E2E4DE'} vertical={false} />
-                <XAxis dataKey="name" tick={{ fill: isDark ? '#94A3B8' : '#5F6B76', fontSize: 12 }} stroke={isDark ? '#3B4D61' : '#CDD1C8'} />
-                <YAxis allowDecimals={false} tick={{ fill: isDark ? '#94A3B8' : '#5F6B76', fontSize: 12 }} stroke={isDark ? '#3B4D61' : '#CDD1C8'} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: isDark ? '#16202A' : '#FFFFFF',
-                    border: `1px solid ${isDark ? '#283646' : '#E2E4DE'}`,
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                    color: isDark ? '#F0F4F8' : '#1F2933',
-                  }}
-                  itemStyle={{ color: isDark ? '#F0F4F8' : '#1F2933' }}
-                  labelStyle={{ color: isDark ? '#94A3B8' : '#5F6B76' }}
-                />
-                <Bar dataKey="count" fill={isDark ? '#2D9388' : '#1F6F66'} radius={[4, 4, 0, 0]} name="Alerts" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {(stats.alerts_by_rule || []).length === 0 ? (
+            <div className="h-64 flex items-center justify-center text-14 text-text-muted">
+              No risk alert distribution data available.
+            </div>
+          ) : (
+            <div className="h-64 w-full pt-4">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={stats.alerts_by_rule || []} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#283646' : '#E2E4DE'} vertical={false} />
+                  <XAxis dataKey="name" tick={{ fill: isDark ? '#94A3B8' : '#5F6B76', fontSize: 12 }} stroke={isDark ? '#3B4D61' : '#CDD1C8'} />
+                  <YAxis allowDecimals={false} tick={{ fill: isDark ? '#94A3B8' : '#5F6B76', fontSize: 12 }} stroke={isDark ? '#3B4D61' : '#CDD1C8'} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: isDark ? '#16202A' : '#FFFFFF',
+                      border: `1px solid ${isDark ? '#283646' : '#E2E4DE'}`,
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      color: isDark ? '#F0F4F8' : '#1F2933',
+                    }}
+                    itemStyle={{ color: isDark ? '#F0F4F8' : '#1F2933' }}
+                    labelStyle={{ color: isDark ? '#94A3B8' : '#5F6B76' }}
+                  />
+                  <Bar dataKey="count" fill={isDark ? '#2D9388' : '#1F6F66'} radius={[4, 4, 0, 0]} name="Alerts" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </Card>
 
         {/* Alerts per Day Line Chart */}
@@ -133,14 +139,22 @@ export default function FraudAnalyticsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {stats.false_positive_rate?.map((row) => (
-                  <tr key={row.rule} className="hover:bg-surface-subtle">
-                    <td className="px-4 py-2.5 font-medium text-text">{row.rule}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-text">{row.total}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-text">{row.falsePositives}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-text">{row.fpRate}</td>
+                {!stats.false_positive_rate || stats.false_positive_rate.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-6 text-center text-14 text-text-muted">
+                      No risk rule performance data yet.
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  stats.false_positive_rate.map((row) => (
+                    <tr key={row.rule_code || row.rule} className="hover:bg-surface-subtle">
+                      <td className="px-4 py-2.5 font-medium text-text">{row.rule}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-text">{row.total}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-text">{row.falsePositives}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-text">{row.fpRate}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -158,20 +172,28 @@ export default function FraudAnalyticsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {stats.open_cases_per_analyst?.map((a) => (
-                  <tr key={a.analyst_id} className="hover:bg-surface-subtle">
-                    <td className="px-4 py-2.5">
-                      <span className="font-medium text-text block">{a.name}</span>
-                      <span className="text-12 text-text-muted block">{a.email}</span>
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums font-medium text-primary">
-                      {a.open_cases}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-text-muted">
-                      {a.closed_cases}
+                {!stats.open_cases_per_analyst || stats.open_cases_per_analyst.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="px-4 py-6 text-center text-14 text-text-muted">
+                      No fraud analysts registered.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  stats.open_cases_per_analyst.map((a) => (
+                    <tr key={a.analyst_id} className="hover:bg-surface-subtle">
+                      <td className="px-4 py-2.5">
+                        <span className="font-medium text-text block">{a.name}</span>
+                        <span className="text-12 text-text-muted block">{a.email || a.phone || '—'}</span>
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums font-medium text-primary">
+                        {a.open_cases}
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-text-muted">
+                        {a.closed_cases}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

@@ -57,6 +57,7 @@ export default function AuditLogPage() {
         <Input
           placeholder="Search by action, entity, actor..."
           value={search}
+          maxLength={60}
           onChange={(e) => {
             setSearch(e.target.value);
             setPage(1);
@@ -70,20 +71,33 @@ export default function AuditLogPage() {
             setAction(e.target.value);
             setPage(1);
           }}
-          className="w-44"
+          className="w-52"
         >
           <option value="">All actions</option>
           <option value="FLOAT_LOAD">FLOAT_LOAD</option>
           <option value="CREATE_STAFF_USER">CREATE_STAFF_USER</option>
-          <option value="KYC_APPROVE">KYC_APPROVE</option>
-          <option value="KYC_REJECT">KYC_REJECT</option>
-          <option value="WALLET_FREEZE">WALLET_FREEZE</option>
-          <option value="CREATE_CASE">CREATE_CASE</option>
-          <option value="CLOSE_CASE">CLOSE_CASE</option>
-          <option value="REVERSE_TRANSACTION">REVERSE_TRANSACTION</option>
+          <option value="UPDATE_USER_STATUS">UPDATE_USER_STATUS</option>
+          <option value="UPDATE_USER_ROLES">UPDATE_USER_ROLES</option>
+          <option value="UPDATE_HOLDER_KYC">UPDATE_HOLDER_KYC</option>
+          <option value="CREATE_AGENT">CREATE_AGENT</option>
+          <option value="UPDATE_AGENT_PROFILE">UPDATE_AGENT_PROFILE</option>
+          <option value="UPDATE_WALLET_STATUS">UPDATE_WALLET_STATUS</option>
+          <option value="ADD_WALLET_LIMIT">ADD_WALLET_LIMIT</option>
+          <option value="END_WALLET_LIMIT">END_WALLET_LIMIT</option>
+          <option value="DELETE_WALLET_LIMIT">DELETE_WALLET_LIMIT</option>
+          <option value="RUN_FRAUD_RULES">RUN_FRAUD_RULES</option>
+          <option value="UPDATE_ALERT_STATUS">UPDATE_ALERT_STATUS</option>
+          <option value="CREATE_FRAUD_CASE">CREATE_FRAUD_CASE</option>
+          <option value="UPDATE_FRAUD_CASE">UPDATE_FRAUD_CASE</option>
+          <option value="ADD_CASE_EVENT">ADD_CASE_EVENT</option>
+          <option value="CLOSE_FRAUD_CASE">CLOSE_FRAUD_CASE</option>
+          <option value="TRANSACTION_REVERSED">TRANSACTION_REVERSED</option>
+          <option value="TRANSACTION_REVERSAL_REJECTED">TRANSACTION_REVERSAL_REJECTED</option>
           <option value="UPDATE_RISK_RULE">UPDATE_RISK_RULE</option>
-          <option value="SAVE_RISK_PARAMS">SAVE_RISK_PARAMS</option>
+          <option value="REPLACE_RISK_RULE_PARAMS">REPLACE_RISK_RULE_PARAMS</option>
+          <option value="CREATE_FEE_RULE">CREATE_FEE_RULE</option>
           <option value="UPDATE_FEE_RULE">UPDATE_FEE_RULE</option>
+          <option value="DELETE_FEE_RULE">DELETE_FEE_RULE</option>
         </Select>
 
         <Select
@@ -96,11 +110,16 @@ export default function AuditLogPage() {
         >
           <option value="">All entities</option>
           <option value="USER">USER</option>
+          <option value="HOLDER">HOLDER</option>
+          <option value="AGENT">AGENT</option>
           <option value="WALLET">WALLET</option>
-          <option value="ACCOUNT_HOLDER">ACCOUNT_HOLDER</option>
+          <option value="WALLET_LIMIT">WALLET_LIMIT</option>
+          <option value="TRANSACTION">TRANSACTION</option>
+          <option value="RISK_ALERT">RISK_ALERT</option>
           <option value="FRAUD_CASE">FRAUD_CASE</option>
           <option value="RISK_RULE">RISK_RULE</option>
-          <option value="TRANSACTION">TRANSACTION</option>
+          <option value="FEE_RULE">FEE_RULE</option>
+          <option value="SYSTEM">SYSTEM</option>
         </Select>
       </FilterBar>
 

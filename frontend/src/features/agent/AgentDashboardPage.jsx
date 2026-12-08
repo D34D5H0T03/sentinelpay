@@ -12,6 +12,7 @@ import ErrorState from '../../components/ui/ErrorState';
 import { useAsync } from '../../lib/useAsync';
 import * as agentApi from '../../api/agent';
 import { formatDate } from '../../lib/format';
+import { TRANSACTION_TYPE_LABELS } from '../../lib/constants';
 
 export default function AgentDashboardPage() {
   const navigate = useNavigate();
@@ -47,6 +48,24 @@ export default function AgentDashboardPage() {
     );
   }
 
+  const floatWalletNo = dashData?.float_wallet?.wallet_no || null;
+
+  const isCreditForAgent = (r) => {
+    if (floatWalletNo) {
+      if (r.dest_ref === floatWalletNo) return true;
+      if (r.source_ref === floatWalletNo) return false;
+    }
+    return r.type_code === 'CASH_OUT' || r.type_code === 'FLOAT_LOAD';
+  };
+
+  const getCounterparty = (r) => {
+    if (floatWalletNo) {
+      if (r.dest_ref === floatWalletNo) return r.source_ref;
+      if (r.source_ref === floatWalletNo) return r.dest_ref;
+    }
+    return r.type_code === 'CASH_IN' ? r.dest_ref : r.source_ref;
+  };
+
   const txColumns = [
     {
       key: 'created_at',
@@ -65,17 +84,16 @@ export default function AgentDashboardPage() {
       header: 'Operation',
       render: (r) => (
         <span className="font-medium text-text">
-          {r.type_code === 'CASH_IN' ? 'Cash in' : r.type_code === 'CASH_OUT' ? 'Cash out' : r.type_code}
+          {TRANSACTION_TYPE_LABELS[r.type_code] || r.type_code}
         </span>
       ),
     },
     {
       key: 'counterparty',
-      header: 'Customer',
-      render: (r) => {
-        const counterparty = r.type_code === 'CASH_IN' ? r.dest_ref : r.source_ref;
-        return <span className="font-mono text-12 text-text-muted">{counterparty}</span>;
-      },
+      header: 'Customer / Counterparty',
+      render: (r) => (
+        <span className="font-mono text-12 text-text-muted">{getCounterparty(r)}</span>
+      ),
     },
     {
       key: 'amount',
@@ -84,7 +102,7 @@ export default function AgentDashboardPage() {
       render: (r) => (
         <MoneyText
           amount={r.amount}
-          side={r.type_code === 'CASH_OUT' ? 'CREDIT' : 'DEBIT'}
+          side={isCreditForAgent(r) ? 'CREDIT' : 'DEBIT'}
           weight="medium"
         />
       ),

@@ -185,3 +185,21 @@ export async function openWallet({ label }) {
   const created = await request('POST', '/wallets', { label });
   return adaptWalletSummary(created);
 }
+
+export async function renameWallet(walletId, { label }) {
+  if (USE_MOCK) {
+    await delay();
+    const wallet = db.wallets.find((w) => w.wallet_id === Number(walletId));
+    if (!wallet) throw new Error('Wallet not found');
+    if (wallet.status === 'CLOSED') {
+      throw new Error('Closed wallets cannot be renamed.');
+    }
+    wallet.label = label;
+    return {
+      ...wallet,
+      balance: db.getWalletBalance(wallet.wallet_id),
+    };
+  }
+  const updated = await request('PATCH', `/wallets/${walletId}`, { label });
+  return adaptWalletSummary(updated);
+}

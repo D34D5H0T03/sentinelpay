@@ -10,6 +10,7 @@ export function useAsync(asyncFn, deps = []) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -19,16 +20,17 @@ export function useAsync(asyncFn, deps = []) {
   }, []);
 
   const execute = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
     try {
       const result = await asyncFn();
-      if (mountedRef.current) {
+      if (mountedRef.current && reqId === requestIdRef.current) {
         setData(result);
         setLoading(false);
       }
     } catch (err) {
-      if (mountedRef.current) {
+      if (mountedRef.current && reqId === requestIdRef.current) {
         setError(err);
         setLoading(false);
       }

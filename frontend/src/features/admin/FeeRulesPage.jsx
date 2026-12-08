@@ -13,6 +13,8 @@ import { useToast } from '../../components/ui/Toast';
 import { useAsync } from '../../lib/useAsync';
 import * as adminApi from '../../api/admin';
 import { formatMoney } from '../../lib/format';
+import { toPaisa } from '../../lib/money';
+import { getErrorMessage } from '../../lib/errors';
 import { TRANSACTION_TYPES, TRANSACTION_TYPE_LABELS } from '../../lib/constants';
 
 export default function FeeRulesPage() {
@@ -76,6 +78,33 @@ export default function FeeRulesPage() {
 
   const handleSaveRule = async (e) => {
     e.preventDefault();
+    const minStr = String(ruleForm.min_amount ?? '').trim();
+    const maxStr = String(ruleForm.max_amount ?? '').trim();
+    const flatStr = String(ruleForm.fee_flat ?? '').trim();
+    const pctStr = String(ruleForm.fee_percent ?? '').trim();
+    const moneyRegex = /^\d+(?:\.\d{1,2})?$/;
+
+    if (!moneyRegex.test(minStr) || !moneyRegex.test(maxStr) || !moneyRegex.test(flatStr)) {
+      setFormError('Amounts must be non-negative decimal values (up to 2 decimal places).');
+      return;
+    }
+    if (toPaisa(maxStr) < toPaisa(minStr)) {
+      setFormError('Maximum amount must be greater than or equal to minimum amount.');
+      return;
+    }
+    if (!/^\d+(?:\.\d{1,5})?$/.test(pctStr) || Number(pctStr) < 0 || Number(pctStr) > 1) {
+      setFormError('Percentage must be a decimal between 0 and 1 (up to 5 decimal places, e.g. 0.01850).');
+      return;
+    }
+    if (!ruleForm.effective_from) {
+      setFormError('Effective from date is required.');
+      return;
+    }
+    if (ruleForm.effective_to && ruleForm.effective_to <= ruleForm.effective_from) {
+      setFormError('Effective to date must be strictly after effective from date.');
+      return;
+    }
+
     setSaving(true);
     setFormError('');
     try {
@@ -89,7 +118,7 @@ export default function FeeRulesPage() {
       setModalOpen(false);
       reload();
     } catch (err) {
-      setFormError(err.message || 'Could not save fee rule.');
+      setFormError(getErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -104,7 +133,7 @@ export default function FeeRulesPage() {
       setDeleteTarget(null);
       reload();
     } catch (err) {
-      showToast(err.message || 'Could not delete rule.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setDeleting(false);
     }
