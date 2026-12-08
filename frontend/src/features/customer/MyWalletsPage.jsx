@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, ExternalLink, ShieldCheck } from 'lucide-react';
+import { Plus, ExternalLink, ShieldCheck, Pencil } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -30,6 +30,50 @@ export default function MyWalletsPage() {
   const [label, setLabel] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
+
+  // Rename Wallet modal state
+  const [renameTarget, setRenameTarget] = useState(null);
+  const [renameLabel, setRenameLabel] = useState('');
+  const [renaming, setRenaming] = useState(false);
+  const [renameError, setRenameError] = useState('');
+
+  const handleOpenRenameModal = (wallet) => {
+    setRenameTarget(wallet);
+    setRenameLabel(wallet.label || '');
+    setRenameError('');
+  };
+
+  const handleCloseRenameModal = () => {
+    setRenameTarget(null);
+    setRenameLabel('');
+    setRenameError('');
+  };
+
+  const handleRenameWallet = async (e) => {
+    e.preventDefault();
+    if (!renameTarget) return;
+    const clean = renameLabel.trim();
+    if (!clean) {
+      setRenameError('Wallet label is required.');
+      return;
+    }
+    if (clean.length > 50) {
+      setRenameError('Wallet label must not exceed 50 characters.');
+      return;
+    }
+    setRenaming(true);
+    setRenameError('');
+    try {
+      await walletsApi.renameWallet(renameTarget.wallet_id, { label: clean });
+      showToast('Wallet label updated.', 'success');
+      handleCloseRenameModal();
+      reload();
+    } catch (err) {
+      setRenameError(getErrorMessage(err));
+    } finally {
+      setRenaming(false);
+    }
+  };
 
   const handleOpenCreateModal = () => {
     setLabel('');
@@ -106,17 +150,29 @@ export default function MyWalletsPage() {
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-12">
+                <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-12 gap-2">
                   <span className="text-text-muted">
                     Opened {formatDate(w.opened_at)}
                   </span>
-                  <Link
-                    to={`/wallets/${w.wallet_id}`}
-                    className="font-medium text-primary hover:underline inline-flex items-center gap-1"
-                  >
-                    <span>View statement</span>
-                    <ExternalLink size={12} />
-                  </Link>
+                  <div className="flex items-center gap-3">
+                    {w.status !== 'CLOSED' && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenRenameModal(w)}
+                        className="font-medium text-text-muted hover:text-text inline-flex items-center gap-1"
+                      >
+                        <Pencil size={12} />
+                        <span>Rename</span>
+                      </button>
+                    )}
+                    <Link
+                      to={`/wallets/${w.wallet_id}`}
+                      className="font-medium text-primary hover:underline inline-flex items-center gap-1"
+                    >
+                      <span>View statement</span>
+                      <ExternalLink size={12} />
+                    </Link>
+                  </div>
                 </div>
               </Card>
             ))}
@@ -175,9 +231,10 @@ export default function MyWalletsPage() {
           <Input
             label="Wallet label"
             value={label}
+            maxLength={50}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="e.g. Vacation Savings, Rent Fund"
-            hint="A descriptive title for your wallet"
+            hint="A descriptive title for your wallet (1–50 characters)"
             required
           />
 
@@ -197,6 +254,50 @@ export default function MyWalletsPage() {
               loadingText="Opening wallet..."
             >
               Open wallet
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Rename Wallet Modal */}
+      <Modal
+        isOpen={Boolean(renameTarget)}
+        onClose={handleCloseRenameModal}
+        title={`Rename wallet: ${renameTarget?.wallet_no}`}
+      >
+        <form onSubmit={handleRenameWallet} className="space-y-4">
+          {renameError && (
+            <div className="p-3 rounded-[6px] bg-danger-bg text-12 text-danger">
+              {renameError}
+            </div>
+          )}
+
+          <Input
+            label="Wallet label"
+            value={renameLabel}
+            maxLength={50}
+            onChange={(e) => setRenameLabel(e.target.value)}
+            placeholder="e.g. Primary Wallet, Savings"
+            hint="1 to 50 characters"
+            required
+          />
+
+          <div className="pt-2 flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              type="button"
+              onClick={handleCloseRenameModal}
+              disabled={renaming}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              loading={renaming}
+              loadingText="Saving..."
+            >
+              Save label
             </Button>
           </div>
         </form>

@@ -384,6 +384,79 @@ export async function createStaff(payload) {
   return adaptAdminUserSummary(created);
 }
 
+function adaptAdminHolder(h) {
+  return {
+    holder_id: h.holderId,
+    user_id: h.userId,
+    holder_type: h.holderType,
+    name: h.fullName,
+    date_of_birth: h.dateOfBirth,
+    address: h.address,
+    kyc_status: h.kycStatus,
+    phone: h.phone,
+    email: h.email,
+    user_status: h.userStatus,
+    created_at: h.createdAt,
+  };
+}
+
+export async function listHolders(filters = {}) {
+  if (USE_MOCK) {
+    await delay();
+    let list = db.users
+      .filter((u) => u.roles.includes('CUSTOMER') || u.roles.includes('AGENT'))
+      .map((u) => ({
+        holder_id: u.user_id,
+        user_id: u.user_id,
+        holder_type: u.roles.includes('AGENT') ? 'AGENT' : 'CUSTOMER',
+        name: u.name,
+        date_of_birth: u.date_of_birth || '—',
+        address: u.address || '—',
+        kyc_status: u.kyc_status || 'UNVERIFIED',
+        phone: u.phone,
+        email: u.email,
+        user_status: u.status,
+        created_at: u.created_at,
+      }));
+    if (filters.kycStatus) {
+      list = list.filter((h) => h.kyc_status === filters.kycStatus);
+    }
+    if (filters.holderType) {
+      list = list.filter((h) => h.holder_type === filters.holderType);
+    }
+    if (filters.search) {
+      const q = filters.search.toLowerCase();
+      list = list.filter(
+        (h) =>
+          h.name?.toLowerCase().includes(q) ||
+          h.phone?.includes(q) ||
+          h.email?.toLowerCase().includes(q)
+      );
+    }
+    list.sort((a, b) => b.holder_id - a.holder_id);
+    const page = filters.page || 1;
+    const pageSize = filters.pageSize || 10;
+    const total = list.length;
+    return {
+      items: list.slice((page - 1) * pageSize, page * pageSize),
+      page,
+      pageSize,
+      total,
+    };
+  }
+  const params = new URLSearchParams();
+  if (filters.kycStatus) params.set('kycStatus', filters.kycStatus);
+  if (filters.holderType) params.set('holderType', filters.holderType);
+  if (filters.search) params.set('search', filters.search);
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.pageSize) params.set('pageSize', String(filters.pageSize));
+  const res = await request('GET', `/admin/holders?${params.toString()}`);
+  return {
+    ...res,
+    items: (res.items || []).map(adaptAdminHolder),
+  };
+}
+
 export async function updateKyc(holderId, status) {
   if (USE_MOCK) {
     await delay();
@@ -523,6 +596,38 @@ export async function createAgent(payload) {
     district: payload.district,
     commissionRate: payload.commissionRate ?? payload.commission_rate,
   });
+}
+
+export async function updateAgent(holderId, payload) {
+  if (USE_MOCK) {
+    await delay();
+    const user = db.users.find((u) => u.user_id === Number(holderId));
+    if (!user) throw new Error('Agent not found');
+    const oldProfile = { ...(user.agent_profile || {}) };
+    user.agent_profile = {
+      ...oldProfile,
+      ...(payload.outletName !== undefined ? { outlet_name: payload.outletName } : {}),
+      ...(payload.district !== undefined ? { district: payload.district } : {}),
+      ...(payload.commissionRate !== undefined ? { commission_rate: payload.commissionRate } : {}),
+    };
+    db.auditLogs.push({
+      audit_id: db.nextAuditId++,
+      actor_user_id: 1,
+      actor_name: 'Tariqul Islam',
+      action: 'UPDATE_AGENT_PROFILE',
+      entity_type: 'AGENT',
+      entity_id: Number(holderId),
+      old_values: oldProfile,
+      new_values: user.agent_profile,
+      created_at: new Date().toISOString(),
+    });
+    return user;
+  }
+  const body = {};
+  if (payload.outletName !== undefined) body.outletName = payload.outletName;
+  if (payload.district !== undefined) body.district = payload.district;
+  if (payload.commissionRate !== undefined) body.commissionRate = payload.commissionRate;
+  return request('PATCH', `/admin/agents/${holderId}`, body);
 }
 
 export async function loadFloat({ agentWalletNo, amount, idempotencyKey }) {
@@ -703,6 +808,20 @@ export async function endLimit(walletId, type, from, effectiveTo) {
   }
   const updated = await request('PATCH', `/admin/wallets/${walletId}/limits`, body);
   return adaptWalletLimit(updated);
+}
+
+export async function deleteLimit(walletId, type, from) {
+  if (USE_MOCK) {
+    await delay();
+    const idx = db.walletLimits.findIndex(
+      (l) => l.wallet_id === Number(walletId) && l.limit_type === type && l.effective_from === from
+    );
+    if (idx !== -1) {
+      db.walletLimits.splice(idx, 1);
+    }
+    return { deleted: true };
+  }
+  return request('DELETE', `/admin/wallets/${walletId}/limits/${encodeURIComponent(type)}/${encodeURIComponent(from)}`);
 }
 
 export async function listFeeRules() {

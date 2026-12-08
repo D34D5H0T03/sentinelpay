@@ -42,7 +42,7 @@ export default function Topbar({
   const primaryRole =
     ROLE_PRECEDENCE.find((r) => userRoles.includes(r)) || userRoles[0] || 'CUSTOMER';
   const roleLabel = ROLE_LABELS[primaryRole] || primaryRole;
-  const canViewProfile = userRoles.includes('CUSTOMER') || userRoles.includes('ADMIN');
+  const canViewProfile = userRoles.length > 0;
 
   return (
     <header className="sticky top-0 z-20 h-14 bg-surface border-b border-border flex items-center justify-between px-4 sm:px-6">

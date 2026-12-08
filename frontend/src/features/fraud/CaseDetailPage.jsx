@@ -52,6 +52,7 @@ export default function CaseDetailPage() {
   const [closeNote, setCloseNote] = useState('');
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState('');
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const isClosed = fraudCase?.status === 'CLOSED';
 
@@ -129,6 +130,21 @@ export default function CaseDetailPage() {
       reload();
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
+    }
+  };
+
+  const handleStatusChange = async (e) => {
+    const nextStatus = e.target.value;
+    if (!nextStatus || nextStatus === fraudCase?.status) return;
+    setUpdatingStatus(true);
+    try {
+      await fraudApi.updateCase(id, { status: nextStatus });
+      showToast(`Case status set to ${nextStatus}.`, 'success');
+      reload();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setUpdatingStatus(false);
     }
   };
 
@@ -214,8 +230,20 @@ export default function CaseDetailPage() {
       {/* Header Case Details Card */}
       <Card>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-border gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={fraudCase.status} />
+            {isAnalyst && !isClosed && (
+              <Select
+                aria-label="Case investigation status"
+                value={fraudCase.status}
+                onChange={handleStatusChange}
+                disabled={updatingStatus}
+                className="w-40"
+              >
+                <option value="OPEN">OPEN</option>
+                <option value="INVESTIGATING">INVESTIGATING</option>
+              </Select>
+            )}
             {fraudCase.outcome && (
               <span className="text-12 font-semibold text-text px-2 py-0.5 rounded-[4px] bg-neutral-bg">
                 Outcome: {CASE_OUTCOME_LABELS[fraudCase.outcome] || fraudCase.outcome}

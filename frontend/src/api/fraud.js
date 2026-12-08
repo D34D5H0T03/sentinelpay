@@ -262,7 +262,8 @@ export async function listCases(filters = {}) {
   };
 }
 
-export async function createCase({ alertIds }) {
+export async function createCase({ alertIds, note }) {
+  const cleanNote = typeof note === 'string' && note.trim() ? note.trim() : undefined;
   if (USE_MOCK) {
     await delay();
     const currentUser = await me();
@@ -279,7 +280,7 @@ export async function createCase({ alertIds }) {
       opened_at: now,
       closed_at: null,
       alert_ids: alertIds || [],
-      note: 'Case created from flagged risk alerts.',
+      note: cleanNote || 'Case created from flagged risk alerts.',
     };
     db.fraudCases.push(newCase);
 
@@ -301,13 +302,15 @@ export async function createCase({ alertIds }) {
       actor_user_id: currentUser ? currentUser.user_id : 2,
       actor: currentUser ? currentUser.name : 'Farhana Yasmin',
       event_type: 'ASSIGNED',
-      body: `Case created with ${alertIds?.length || 0} linked alerts.`,
+      body: cleanNote || `Case created with ${alertIds?.length || 0} linked alerts.`,
       created_at: now,
     });
 
     return newCase;
   }
-  const created = await request('POST', '/fraud/cases', { alertIds });
+  const body = { alertIds };
+  if (cleanNote) body.note = cleanNote;
+  const created = await request('POST', '/fraud/cases', body);
   return adaptCaseDetail(created);
 }
 
@@ -570,7 +573,8 @@ export async function stats() {
   };
 }
 
-export async function runRules() {
+export async function runRules({ asOf } = {}) {
+  const cleanAsOf = typeof asOf === 'string' && asOf.trim() ? asOf.trim() : undefined;
   if (USE_MOCK) {
     await delay(600);
     // Simulates running detection engines
@@ -604,7 +608,8 @@ export async function runRules() {
 
     return { alerts_created: 1 };
   }
-  const res = await request('POST', '/fraud/run', {});
+  const body = cleanAsOf ? { asOf: cleanAsOf } : {};
+  const res = await request('POST', '/fraud/run', body);
   return {
     alerts_created: res.alertsCreated ?? 0,
     as_of: res.asOf ?? null,

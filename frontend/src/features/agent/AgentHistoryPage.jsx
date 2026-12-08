@@ -149,6 +149,7 @@ export default function AgentHistoryPage() {
           <option value="CASH_IN">Cash in</option>
           <option value="CASH_OUT">Cash out</option>
           <option value="FLOAT_LOAD">Float load</option>
+          <option value="REVERSAL">Reversal</option>
         </Select>
 
         <Select

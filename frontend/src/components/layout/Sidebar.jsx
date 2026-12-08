@@ -10,6 +10,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   ShieldAlert,
+  ShieldCheck,
   FolderKanban,
   BarChart3,
   Store,
@@ -43,17 +44,20 @@ const NAV_ITEMS_BY_ROLE = {
   [ROLES.ADMIN]: [
     { label: 'Overview', to: '/admin', icon: LayoutDashboard },
     { label: 'Users', to: '/admin/users', icon: Users },
+    { label: 'KYC queue', to: '/admin/holders', icon: ShieldCheck },
     { label: 'Agents', to: '/admin/agents', icon: Store },
     { label: 'Wallets', to: '/admin/wallets', icon: Wallet },
     { label: 'Fees', to: '/admin/fees', icon: Percent },
     { label: 'Risk rules', to: '/admin/risk-rules', icon: ShieldAlert },
     { label: 'Transactions', to: '/admin/transactions', icon: ArrowLeftRight },
     { label: 'Ledger', to: '/admin/ledger', icon: BookOpen },
+    { label: 'Reports', to: '/admin/reports', icon: BarChart3 },
     { label: 'Audit log', to: '/admin/audit', icon: ClipboardList },
   ],
   [ROLES.AUDITOR]: [
     { label: 'Ledger', to: '/admin/ledger', icon: BookOpen },
     { label: 'Transactions', to: '/admin/transactions', icon: ArrowLeftRight },
+    { label: 'Reports', to: '/admin/reports', icon: BarChart3 },
     { label: 'Audit log', to: '/admin/audit', icon: ClipboardList },
   ],
 };

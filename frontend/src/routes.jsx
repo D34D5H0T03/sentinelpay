@@ -42,6 +42,8 @@ import RiskRulesPage from './features/admin/RiskRulesPage';
 import AdminTransactionsPage from './features/admin/AdminTransactionsPage';
 import LedgerPage from './features/admin/LedgerPage';
 import AuditLogPage from './features/admin/AuditLogPage';
+import HoldersKycPage from './features/admin/HoldersKycPage';
+import ReportsPage from './features/admin/ReportsPage';
 
 // Common
 import NotFoundPage from './features/common/NotFoundPage';
@@ -156,7 +158,7 @@ export default function AppRoutes() {
         <Route
           path="/profile"
           element={
-            <ProtectedRoute allowedRoles={['CUSTOMER', 'ADMIN']}>
+            <ProtectedRoute allowedRoles={['CUSTOMER', 'AGENT', 'FRAUD_ANALYST', 'ADMIN', 'AUDITOR']}>
               <ProfilePage />
             </ProtectedRoute>
           }
@@ -264,6 +266,14 @@ export default function AppRoutes() {
           }
         />
         <Route
+          path="/admin/holders"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <HoldersKycPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/admin/agents"
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
@@ -318,6 +328,14 @@ export default function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['ADMIN', 'AUDITOR']}>
               <AuditLogPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/reports"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'AUDITOR']}>
+              <ReportsPage />
             </ProtectedRoute>
           }
         />

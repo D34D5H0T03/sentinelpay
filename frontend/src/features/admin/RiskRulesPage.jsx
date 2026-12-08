@@ -103,7 +103,7 @@ export default function RiskRulesPage() {
       showToast(`Risk rules executed. ${res.alerts_created} new alerts triggered.`, 'success');
       reload();
     } catch (err) {
-      showToast(err.message || 'Could not run risk rules.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setRunningRules(false);
     }

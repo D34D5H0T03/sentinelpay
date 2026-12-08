@@ -12,7 +12,12 @@ function isPathAllowedForUser(pathname, roles = []) {
   if (!pathname || pathname === '/' || pathname === '/login' || pathname === '/register') {
     return false;
   }
-  if (pathname.startsWith('/admin/transactions') || pathname.startsWith('/admin/ledger') || pathname.startsWith('/admin/audit')) {
+  if (
+    pathname.startsWith('/admin/transactions') ||
+    pathname.startsWith('/admin/ledger') ||
+    pathname.startsWith('/admin/audit') ||
+    pathname.startsWith('/admin/reports')
+  ) {
     return roles.includes('ADMIN') || roles.includes('AUDITOR');
   }
   if (pathname.startsWith('/admin')) {
@@ -31,7 +36,7 @@ function isPathAllowedForUser(pathname, roles = []) {
     return roles.includes('CUSTOMER') || roles.includes('ADMIN') || roles.includes('AUDITOR');
   }
   if (pathname.startsWith('/profile')) {
-    return roles.includes('CUSTOMER') || roles.includes('ADMIN');
+    return roles.length > 0;
   }
   if (
     pathname.startsWith('/dashboard') ||

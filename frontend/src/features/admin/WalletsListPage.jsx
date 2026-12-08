@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldAlert, ShieldCheck, XCircle, Sliders } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, XCircle, Sliders, Trash2 } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader';
 import DataTable from '../../components/ui/DataTable';
 import FilterBar from '../../components/ui/FilterBar';
@@ -47,6 +47,10 @@ export default function WalletsListPage() {
   const [endTarget, setEndTarget] = useState(null); // { limit_type, effective_from, effective_to }
   const [endingLimit, setEndingLimit] = useState(false);
 
+  // Delete Future Limit inline prompt
+  const [deleteTarget, setDeleteTarget] = useState(null); // { limit_type, effective_from }
+  const [deletingLimit, setDeletingLimit] = useState(false);
+
   const {
     data: walletsData,
     loading,
@@ -70,6 +74,7 @@ export default function WalletsListPage() {
     setNewLimitFrom(getDhakaToday());
     setNewLimitTo('');
     setEndTarget(null);
+    setDeleteTarget(null);
     try {
       const data = await adminApi.listLimits(wallet.wallet_id);
       setLimitsList(data);
@@ -120,12 +125,33 @@ export default function WalletsListPage() {
     const dhakaToday = getDhakaToday();
     const minEnd = addDaysToDateString(limit.effective_from, 1);
     const defaultEnd = limit.effective_from < dhakaToday ? dhakaToday : minEnd;
+    setDeleteTarget(null);
     setEndTarget({
       limit_type: limit.limit_type,
       effective_from: limit.effective_from,
       effective_to: defaultEnd,
       min_end: minEnd,
     });
+  };
+
+  const handleConfirmDeleteLimit = async () => {
+    if (!limitsWallet || !deleteTarget) return;
+    setDeletingLimit(true);
+    try {
+      await adminApi.deleteLimit(
+        limitsWallet.wallet_id,
+        deleteTarget.limit_type,
+        deleteTarget.effective_from
+      );
+      showToast('Scheduled future limit deleted.', 'success');
+      setDeleteTarget(null);
+      const updated = await adminApi.listLimits(limitsWallet.wallet_id);
+      setLimitsList(updated);
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setDeletingLimit(false);
+    }
   };
 
   const handleConfirmEndLimit = async () => {
@@ -369,18 +395,38 @@ export default function WalletsListPage() {
                           {limit.effective_to || 'Indefinite'}
                         </td>
                         <td className="px-3.5 py-2 text-right">
-                          {!limit.effective_to ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleStartEndLimit(limit)}
-                              className="text-danger"
-                            >
-                              End limit
-                            </Button>
-                          ) : (
-                            <span className="text-12 text-text-muted">Ended</span>
-                          )}
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {!limit.effective_to ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleStartEndLimit(limit)}
+                                className="text-danger"
+                              >
+                                End limit
+                              </Button>
+                            ) : (
+                              <span className="text-12 text-text-muted">Ended</span>
+                            )}
+                            {limit.effective_from > getDhakaToday() && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setEndTarget(null);
+                                  setDeleteTarget({
+                                    limit_type: limit.limit_type,
+                                    effective_from: limit.effective_from,
+                                  });
+                                }}
+                                className="text-danger"
+                                title="Delete scheduled future limit"
+                              >
+                                <Trash2 size={14} />
+                                <span>Delete</span>
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -431,6 +477,40 @@ export default function WalletsListPage() {
                     Confirm end date
                   </Button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Delete Future Limit Prompt */}
+          {deleteTarget && (
+            <div className="p-3.5 bg-danger-bg/40 border border-danger/30 rounded-[6px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-14 text-text">
+                Delete scheduled{' '}
+                <span className="font-semibold">
+                  {LIMIT_TYPE_LABELS[deleteTarget.limit_type] || deleteTarget.limit_type}
+                </span>{' '}
+                limit starting <span className="font-mono">{deleteTarget.effective_from}</span>?
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setDeleteTarget(null)}
+                  disabled={deletingLimit}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={handleConfirmDeleteLimit}
+                  loading={deletingLimit}
+                  loadingText="Deleting..."
+                >
+                  Confirm delete
+                </Button>
               </div>
             </div>
           )}

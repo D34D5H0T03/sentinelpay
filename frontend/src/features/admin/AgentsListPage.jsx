@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Store, Plus, Coins } from 'lucide-react';
+import { Store, Plus, Coins, Pencil } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader';
 import DataTable from '../../components/ui/DataTable';
 import Card from '../../components/ui/Card';
@@ -56,6 +56,16 @@ export default function AgentsListPage() {
   const [loadingFloat, setLoadingFloat] = useState(false);
   const floatIdempotencyKeyRef = useRef(crypto.randomUUID());
 
+  // Edit Agent modal state
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({
+    outlet_name: '',
+    district: '',
+    commission_rate: '0.0040',
+  });
+  const [editing, setEditing] = useState(false);
+  const [editError, setEditError] = useState('');
+
   const handleOpenCreateAgent = () => {
     setAgentForm(EMPTY_AGENT_FORM);
     setCreateError('');
@@ -73,6 +83,67 @@ export default function AgentsListPage() {
     setSelectedAgent(agent);
     setFloatAmount('');
     setFloatModalOpen(true);
+  };
+
+  const handleOpenEditAgent = (agent) => {
+    setEditTarget(agent);
+    setEditForm({
+      outlet_name: agent.agent_profile?.outlet_name || '',
+      district: agent.agent_profile?.district || '',
+      commission_rate:
+        agent.agent_profile?.commission_rate != null
+          ? String(agent.agent_profile.commission_rate)
+          : '0.0040',
+    });
+    setEditError('');
+  };
+
+  const handleCloseEditAgent = () => {
+    setEditTarget(null);
+    setEditError('');
+  };
+
+  const handleEditAgent = async (e) => {
+    e.preventDefault();
+    if (!editTarget || editing) return;
+    const cleanOutlet = editForm.outlet_name.trim();
+    const cleanDistrict = editForm.district.trim();
+    const cleanCommission = editForm.commission_rate.trim();
+
+    if (cleanOutlet.length < 2 || cleanOutlet.length > 100) {
+      setEditError('Outlet name must be 2 to 100 characters.');
+      return;
+    }
+    if (cleanDistrict.length < 2 || cleanDistrict.length > 50) {
+      setEditError('District must be 2 to 50 characters.');
+      return;
+    }
+    if (
+      !/^\d+(?:\.\d{1,4})?$/.test(cleanCommission) ||
+      Number(cleanCommission) < 0 ||
+      Number(cleanCommission) > 1
+    ) {
+      setEditError('Commission rate must be a decimal between 0 and 1 (up to 4 decimals).');
+      return;
+    }
+
+    setEditing(true);
+    setEditError('');
+    try {
+      const targetId = editTarget.holder_id ?? editTarget.user_id;
+      await adminApi.updateAgent(targetId, {
+        outletName: cleanOutlet,
+        district: cleanDistrict,
+        commissionRate: cleanCommission,
+      });
+      showToast('Agent profile updated.', 'success');
+      handleCloseEditAgent();
+      reload();
+    } catch (err) {
+      setEditError(getErrorMessage(err));
+    } finally {
+      setEditing(false);
+    }
   };
 
   const handleCreateAgent = async (e) => {
@@ -211,16 +282,27 @@ export default function AgentsListPage() {
       header: 'Actions',
       align: 'right',
       render: (r) => (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => handleOpenLoadFloat(r)}
-          disabled={r.wallet_status !== 'ACTIVE'}
-          title={r.wallet_status !== 'ACTIVE' ? `Float wallet is ${r.wallet_status}` : undefined}
-        >
-          <Coins size={14} />
-          <span>Load float</span>
-        </Button>
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleOpenEditAgent(r)}
+            title="Edit outlet details & commission rate"
+          >
+            <Pencil size={14} />
+            <span>Edit</span>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => handleOpenLoadFloat(r)}
+            disabled={r.wallet_status !== 'ACTIVE'}
+            title={r.wallet_status !== 'ACTIVE' ? `Float wallet is ${r.wallet_status}` : undefined}
+          >
+            <Coins size={14} />
+            <span>Load float</span>
+          </Button>
+        </div>
       ),
     },
   ];
@@ -451,6 +533,73 @@ export default function AgentsListPage() {
         loading={loadingFloat}
         loadingText="Posting float transfer..."
       />
+
+      {/* Edit Agent Modal */}
+      <Modal
+        isOpen={Boolean(editTarget)}
+        onClose={handleCloseEditAgent}
+        title={`Edit agent: ${editTarget?.agent_profile?.agent_code || editTarget?.wallet_no}`}
+      >
+        <form onSubmit={handleEditAgent} className="space-y-4">
+          <p className="text-14 text-text-muted">
+            Update outlet display details and commission rate for {editTarget?.name} ({editTarget?.phone}).
+          </p>
+
+          {editError && (
+            <div className="p-3 rounded-[6px] bg-danger-bg text-12 text-danger">
+              {editError}
+            </div>
+          )}
+
+          <Input
+            label="Outlet name"
+            value={editForm.outlet_name}
+            minLength={2}
+            maxLength={100}
+            onChange={(e) => setEditForm({ ...editForm, outlet_name: e.target.value })}
+            required
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="District"
+              value={editForm.district}
+              minLength={2}
+              maxLength={50}
+              onChange={(e) => setEditForm({ ...editForm, district: e.target.value })}
+              required
+            />
+
+            <Input
+              label="Commission rate (0–1)"
+              value={editForm.commission_rate}
+              onChange={(e) => setEditForm({ ...editForm, commission_rate: e.target.value })}
+              placeholder="0.0040"
+              hint="Decimal up to 4 fractional digits"
+              required
+            />
+          </div>
+
+          <div className="pt-2 flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleCloseEditAgent}
+              disabled={editing}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={editing}
+              loadingText="Saving..."
+            >
+              Save changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

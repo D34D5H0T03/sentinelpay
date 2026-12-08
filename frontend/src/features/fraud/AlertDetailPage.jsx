@@ -39,6 +39,11 @@ export default function AlertDetailPage() {
   const [dismissReason, setDismissReason] = useState('');
   const [dismissError, setDismissError] = useState('');
   const [dismissing, setDismissing] = useState(false);
+
+  // Create case modal state
+  const [createCaseOpen, setCreateCaseOpen] = useState(false);
+  const [caseNote, setCaseNote] = useState('');
+  const [caseError, setCaseError] = useState('');
   const [creatingCase, setCreatingCase] = useState(false);
 
   const handleOpenDismiss = () => {
@@ -79,15 +84,38 @@ export default function AlertDetailPage() {
     }
   };
 
-  const handleCreateCase = async () => {
+  const handleOpenCreateCase = () => {
+    setCaseNote('');
+    setCaseError('');
+    setCreateCaseOpen(true);
+  };
+
+  const handleCloseCreateCase = () => {
+    setCreateCaseOpen(false);
+    setCaseNote('');
+    setCaseError('');
+  };
+
+  const handleCreateCase = async (e) => {
+    e.preventDefault();
     if (creatingCase) return;
+    const cleanNote = caseNote.trim();
+    if (cleanNote && (cleanNote.length < 2 || cleanNote.length > 1000)) {
+      setCaseError('Initial note must be 2 to 1000 characters if provided.');
+      return;
+    }
     setCreatingCase(true);
+    setCaseError('');
     try {
-      const newCase = await fraudApi.createCase({ alertIds: [Number(id)] });
+      const newCase = await fraudApi.createCase({
+        alertIds: [Number(id)],
+        note: cleanNote || undefined,
+      });
       showToast(`Case ${newCase.case_no} created.`, 'success');
+      handleCloseCreateCase();
       navigate(`/fraud/cases/${newCase.case_id}`);
     } catch (err) {
-      showToast(getErrorMessage(err), 'error');
+      setCaseError(getErrorMessage(err));
     } finally {
       setCreatingCase(false);
     }
@@ -173,9 +201,7 @@ export default function AlertDetailPage() {
                 </Button>
                 <Button
                   variant="primary"
-                  onClick={handleCreateCase}
-                  loading={creatingCase}
-                  loadingText="Creating..."
+                  onClick={handleOpenCreateCase}
                 >
                   <FolderPlus size={16} />
                   <span>Create case</span>
@@ -299,6 +325,53 @@ export default function AlertDetailPage() {
               loadingText="Dismissing..."
             >
               Dismiss alert
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create Case Modal */}
+      <Modal
+        isOpen={createCaseOpen}
+        onClose={handleCloseCreateCase}
+        title={`Create investigation case for Alert #${alert.alert_id}`}
+      >
+        <form onSubmit={handleCreateCase} className="space-y-4">
+          <p className="text-14 text-text-muted">
+            Attaches this alert to a new fraud investigation case and links the flagged wallet's timeline.
+          </p>
+
+          {caseError && (
+            <div className="p-3 rounded-[6px] bg-danger-bg text-12 text-danger">
+              {caseError}
+            </div>
+          )}
+
+          <Textarea
+            label="Initial summary note (optional)"
+            value={caseNote}
+            onChange={(e) => setCaseNote(e.target.value)}
+            placeholder="Summarize initial findings or pattern observations..."
+            maxLength={1000}
+            rows={3}
+          />
+
+          <div className="pt-2 flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              type="button"
+              onClick={handleCloseCreateCase}
+              disabled={creatingCase}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              loading={creatingCase}
+              loadingText="Creating case..."
+            >
+              Create case
             </Button>
           </div>
         </form>
