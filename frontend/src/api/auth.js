@@ -5,6 +5,28 @@ import { delay } from '../mock/delay';
 
 const SESSION_KEY = 'sentinelpay_mock_user_id';
 
+function adaptAuthUser(raw) {
+  if (!raw) return null;
+  const holder = raw.holder || null;
+  return {
+    user_id: raw.id,
+    id: raw.id,
+    phone: raw.phone,
+    email: raw.email ?? null,
+    status: raw.status,
+    roles: raw.roles || [],
+    name: holder?.fullName || raw.fullName || raw.email || raw.phone,
+    holder_id: holder?.id ?? null,
+    holder_type: holder?.type ?? null,
+    date_of_birth: holder?.dateOfBirth ?? null,
+    address: holder?.address ?? '',
+    kyc_status: holder?.kycStatus ?? null,
+    created_at: raw.createdAt ?? null,
+    last_login_at: raw.lastLoginAt ?? null,
+    holder,
+  };
+}
+
 export async function login(phone, password) {
   if (USE_MOCK) {
     await delay();
@@ -22,7 +44,8 @@ export async function login(phone, password) {
     localStorage.setItem(SESSION_KEY, String(user.user_id));
     return user;
   }
-  return request('POST', '/auth/login', { phone, password });
+  await request('POST', '/auth/login', { phone, password });
+  return me();
 }
 
 export async function register(payload) {
@@ -85,7 +108,13 @@ export async function register(payload) {
 
     return newUser;
   }
-  return request('POST', '/auth/register', payload);
+  return request('POST', '/auth/register', {
+    fullName: payload.fullName ?? payload.name,
+    phone: payload.phone,
+    dateOfBirth: payload.dateOfBirth ?? payload.date_of_birth,
+    address: payload.address,
+    password: payload.password,
+  });
 }
 
 export async function logout() {
@@ -107,5 +136,32 @@ export async function me() {
     const user = db.users.find((u) => u.user_id === Number(storedId));
     return user || null;
   }
-  return request('GET', '/auth/me');
+  const res = await request('GET', '/auth/me');
+  return adaptAuthUser(res);
+}
+
+export async function updateProfile(payload) {
+  if (USE_MOCK) {
+    await delay(250);
+    const storedId = localStorage.getItem(SESSION_KEY);
+    const user = db.users.find((u) => u.user_id === Number(storedId));
+    if (user) {
+      if (payload.address !== undefined) user.address = payload.address;
+      if (payload.email !== undefined) user.email = payload.email;
+    }
+    return user || null;
+  }
+  const body = {};
+  if (payload.address !== undefined) body.address = payload.address;
+  if (payload.email !== undefined) body.email = payload.email;
+  const res = await request('PATCH', '/me', body);
+  return adaptAuthUser(res);
+}
+
+export async function changePassword({ currentPassword, newPassword }) {
+  if (USE_MOCK) {
+    await delay(300);
+    return { message: 'Password updated successfully.' };
+  }
+  return request('PATCH', '/me/password', { currentPassword, newPassword });
 }

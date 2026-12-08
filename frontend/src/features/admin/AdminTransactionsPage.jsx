@@ -20,6 +20,7 @@ import { useAsync } from '../../lib/useAsync';
 import * as adminApi from '../../api/admin';
 import * as txApi from '../../api/transactions';
 import { formatDate } from '../../lib/format';
+import { getErrorMessage } from '../../lib/errors';
 import {
   TRANSACTION_STATUSES,
   TRANSACTION_TYPES,
@@ -76,7 +77,7 @@ export default function AdminTransactionsPage() {
       const data = await txApi.get(tx.transaction_id);
       setDetailData(data);
     } catch (err) {
-      showToast(err.message || 'Could not load details.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setDetailLoading(false);
     }
@@ -89,7 +90,10 @@ export default function AdminTransactionsPage() {
 
   const handleProceedReverse = (e) => {
     e.preventDefault();
-    if (!reverseReason.trim()) return;
+    if (reverseReason.trim().length < 5) {
+      showToast('Reversal reason must be at least 5 characters.', 'error');
+      return;
+    }
     setConfirmReverseOpen(true);
   };
 
@@ -108,7 +112,7 @@ export default function AdminTransactionsPage() {
       }
       reload();
     } catch (err) {
-      showToast(err.message || 'Could not reverse transaction.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setReversing(false);
     }
@@ -362,19 +366,19 @@ export default function AdminTransactionsPage() {
             label="Reversal justification reason"
             value={reverseReason}
             onChange={(e) => setReverseReason(e.target.value)}
-            placeholder="e.g. Customer dispute, misrouted transfer..."
+            placeholder="e.g. Customer dispute, misrouted transfer... (min 5 chars)"
             rows={3}
             required
           />
 
           <div className="pt-2 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setReverseTarget(null)}>
+            <Button variant="secondary" type="button" onClick={() => setReverseTarget(null)}>
               Cancel
             </Button>
             <Button
               variant="danger"
               type="submit"
-              disabled={!reverseReason.trim()}
+              disabled={reverseReason.trim().length < 5}
             >
               Continue to confirm
             </Button>

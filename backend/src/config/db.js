@@ -1,5 +1,24 @@
+import fs from "node:fs";
 import mysql from "mysql2/promise";
 import { env } from "./env.js";
+
+export function buildSslConfig(config) {
+  if (!config.dbSsl) {
+    return undefined;
+  }
+
+  const ssl = {
+    rejectUnauthorized: config.dbSslRejectUnauthorized,
+  };
+
+  if (config.dbSslCa) {
+    ssl.ca = fs.readFileSync(config.dbSslCa, "utf8");
+  }
+
+  return ssl;
+}
+
+const poolSsl = buildSslConfig(env);
 
 // The one MySQL connection pool used by the application.
 const pool = mysql.createPool({
@@ -8,6 +27,7 @@ const pool = mysql.createPool({
   user: env.dbUser,
   password: env.dbPassword,
   database: env.dbName,
+  ...(poolSsl ? { ssl: poolSsl } : {}),
 
   waitForConnections: true,
   connectionLimit: 10,

@@ -12,57 +12,60 @@ export default function Modal({
 }) {
   const modalRef = useRef(null);
   const previousActiveElement = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (isOpen) {
-      previousActiveElement.current = document.activeElement;
-      document.body.style.overflow = 'hidden';
+    if (!isOpen) return;
 
-      // Focus first focusable element inside modal
-      const focusable = modalRef.current?.querySelectorAll(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    previousActiveElement.current = document.activeElement;
+    document.body.style.overflow = 'hidden';
+
+    // Focus first form control inside the modal on open, falling back to the first focusable element.
+    const firstInput = modalRef.current?.querySelector(
+      'input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+    );
+    const firstFocusable =
+      firstInput ||
+      modalRef.current?.querySelector(
+        'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
       );
-      if (focusable && focusable.length > 0) {
-        focusable[0].focus();
-      }
+    firstFocusable?.focus();
 
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          onClose();
-        } else if (e.key === 'Tab') {
-          // Focus trap
-          if (!modalRef.current) return;
-          const focusables = modalRef.current.querySelectorAll(
-            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-          );
-          if (focusables.length === 0) return;
-          const first = focusables[0];
-          const last = focusables[focusables.length - 1];
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onCloseRef.current?.();
+      } else if (e.key === 'Tab') {
+        // Focus trap
+        if (!modalRef.current) return;
+        const focusables = modalRef.current.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
 
-          if (e.shiftKey) {
-            if (document.activeElement === first) {
-              last.focus();
-              e.preventDefault();
-            }
-          } else {
-            if (document.activeElement === last) {
-              first.focus();
-              e.preventDefault();
-            }
+        if (e.shiftKey) {
+          if (document.activeElement === first) {
+            last.focus();
+            e.preventDefault();
           }
+        } else if (document.activeElement === last) {
+          first.focus();
+          e.preventDefault();
         }
-      };
+      }
+    };
 
-      window.addEventListener('keydown', handleKeyDown);
-      return () => {
-        window.removeEventListener('keydown', handleKeyDown);
-        document.body.style.overflow = '';
-        if (previousActiveElement.current) {
-          previousActiveElement.current.focus();
-        }
-      };
-    }
-  }, [isOpen, onClose]);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+      if (previousActiveElement.current instanceof HTMLElement) {
+        previousActiveElement.current.focus();
+      }
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

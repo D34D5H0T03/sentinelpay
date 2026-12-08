@@ -5,6 +5,108 @@ import { delay } from '../mock/delay';
 import { me } from './auth';
 import { toPaisa, fromPaisa, addMoney } from '../lib/money';
 
+function adaptAdminUserSummary(u) {
+  return {
+    user_id: u.userId,
+    phone: u.phone,
+    email: u.email,
+    status: u.status,
+    roles: u.roles || [],
+    holder_id: u.holderId ?? null,
+    holder_type: u.holderType ?? null,
+    name: u.fullName || u.email || u.phone,
+    kyc_status: u.kycStatus ?? null,
+    created_at: u.createdAt,
+    last_login_at: u.lastLoginAt,
+  };
+}
+
+function adaptAdminWallet(w) {
+  return {
+    wallet_id: w.walletId,
+    holder_id: w.holderId ?? null,
+    wallet_no: w.walletNo,
+    label: w.label,
+    wallet_type: w.walletType,
+    status: w.status,
+    opened_at: w.openedAt,
+    closed_at: w.closedAt ?? null,
+    holder_name: w.holderName ?? null,
+    holder_phone: w.holderPhone ?? null,
+    balance: w.balance,
+  };
+}
+
+function adaptAdminTransaction(t) {
+  return {
+    transaction_id: t.transactionId,
+    reference_no: t.referenceNo,
+    type_code: t.type ?? t.typeCode,
+    initiated_by_user_id: t.initiatedByUserId ?? null,
+    status: t.status,
+    amount: t.amount,
+    fee_amount: t.fee ?? t.feeAmount,
+    failure_reason: t.failureReason ?? null,
+    reversal_of_transaction_id: t.reversalOfTransactionId ?? null,
+    reversed_by_transaction_id: t.reversedByTransactionId ?? null,
+    source_ref: t.sourceRef ?? '—',
+    dest_ref: t.destRef ?? '—',
+    note: t.note ?? '',
+    created_at: t.createdAt,
+    completed_at: t.completedAt ?? null,
+  };
+}
+
+function adaptAuditLog(log) {
+  return {
+    audit_id: log.auditId,
+    actor_user_id: log.actorUserId,
+    actor_phone: log.actorPhone ?? null,
+    actor_name: log.actorName || log.actorPhone || 'System',
+    action: log.action,
+    entity_type: log.entityType,
+    entity_id: log.entityId,
+    old_values: log.oldValues ?? null,
+    new_values: log.newValues ?? null,
+    created_at: log.createdAt,
+  };
+}
+
+function adaptFeeRule(r) {
+  return {
+    fee_rule_id: r.feeRuleId,
+    type_id: r.typeId,
+    type_code: r.typeCode,
+    min_amount: r.minAmount,
+    max_amount: r.maxAmount,
+    fee_flat: r.feeFlat,
+    fee_percent: r.feePercent,
+    effective_from: r.effectiveFrom,
+    effective_to: r.effectiveTo ?? null,
+  };
+}
+
+function adaptRiskRule(r) {
+  return {
+    rule_id: r.ruleId,
+    rule_code: r.ruleCode,
+    description: r.description,
+    severity: r.severity,
+    is_active: Boolean(r.isActive),
+    params: r.params || {},
+  };
+}
+
+function adaptWalletLimit(l) {
+  return {
+    wallet_id: l.walletId,
+    limit_type: l.limitType,
+    max_amount: l.maxAmount,
+    effective_from: l.effectiveFrom,
+    effective_to: l.effectiveTo ?? null,
+  };
+}
+
 export async function dashboard() {
   if (USE_MOCK) {
     await delay();
@@ -66,7 +168,19 @@ export async function dashboard() {
       latest_audit: latestAudit,
     };
   }
-  return request('GET', '/admin/dashboard');
+  const res = await request('GET', '/admin/dashboard');
+  return {
+    stats: {
+      active_users: res.stats?.activeUsers ?? 0,
+      today_volume: res.stats?.todayVolume ?? '0.00',
+      today_fees: res.stats?.todayFees ?? '0.00',
+      open_alerts: res.stats?.openAlerts ?? 0,
+    },
+    daily_volume: res.dailyVolume || [],
+    ledger_balanced: Boolean(res.ledgerBalanced),
+    trial_balance: res.trialBalance ?? '0.00',
+    latest_audit: (res.latestAudit || []).map(adaptAuditLog),
+  };
 }
 
 export async function listUsers(filters = {}) {
@@ -102,7 +216,11 @@ export async function listUsers(filters = {}) {
   Object.entries(filters).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') params.set(k, v);
   });
-  return request('GET', `/admin/users?${params.toString()}`);
+  const res = await request('GET', `/admin/users?${params.toString()}`);
+  return {
+    ...res,
+    items: (res.items || []).map(adaptAdminUserSummary),
+  };
 }
 
 export async function getUser(id) {
@@ -139,7 +257,33 @@ export async function getUser(id) {
       recent_transactions: txns,
     };
   }
-  return request('GET', `/admin/users/${id}`);
+  const u = await request('GET', `/admin/users/${id}`);
+  const holder = u.holder || null;
+  return {
+    user_id: u.userId,
+    phone: u.phone,
+    email: u.email,
+    status: u.status,
+    roles: u.roles || [],
+    created_at: u.createdAt,
+    last_login_at: u.lastLoginAt,
+    holder_id: holder?.holderId ?? null,
+    holder_type: holder?.holderType ?? null,
+    name: holder?.fullName || u.email || u.phone,
+    date_of_birth: holder?.dateOfBirth ?? null,
+    address: holder?.address ?? null,
+    kyc_status: holder?.kycStatus ?? null,
+    agent_profile: u.agentProfile
+      ? {
+          agent_code: u.agentProfile.agentCode,
+          outlet_name: u.agentProfile.outletName,
+          district: u.agentProfile.district,
+          commission_rate: u.agentProfile.commissionRate,
+        }
+      : null,
+    wallets: (u.wallets || []).map(adaptAdminWallet),
+    recent_transactions: (u.recentTransactions || []).map(adaptAdminTransaction),
+  };
 }
 
 export async function updateUserStatus(id, status) {
@@ -165,7 +309,7 @@ export async function updateUserStatus(id, status) {
 
     return user;
   }
-  return request('PATCH', `/admin/users/${id}/status`, { status });
+  return request('PATCH', `/admin/users/${id}`, { status });
 }
 
 export async function updateUserRoles(id, roles) {
@@ -191,7 +335,7 @@ export async function updateUserRoles(id, roles) {
 
     return user;
   }
-  return request('PATCH', `/admin/users/${id}/roles`, { roles });
+  return request('PUT', `/admin/users/${id}/roles`, { roles });
 }
 
 export async function createStaff(payload) {
@@ -228,7 +372,13 @@ export async function createStaff(payload) {
 
     return newUser;
   }
-  return request('POST', '/admin/staff', payload);
+  const created = await request('POST', '/admin/users', {
+    phone: payload.phone,
+    email: payload.email || null,
+    password: payload.password,
+    roles: payload.roles,
+  });
+  return adaptAdminUserSummary(created);
 }
 
 export async function updateKyc(holderId, status) {
@@ -254,7 +404,7 @@ export async function updateKyc(holderId, status) {
 
     return user;
   }
-  return request('PATCH', `/admin/kyc/${holderId}`, { status });
+  return request('PATCH', `/admin/holders/${holderId}/kyc`, { kycStatus: status });
 }
 
 export async function listAgents() {
@@ -271,7 +421,28 @@ export async function listAgents() {
       };
     });
   }
-  return request('GET', '/admin/agents');
+  const rows = await request('GET', '/admin/agents');
+  return (Array.isArray(rows) ? rows : []).map((a) => ({
+    holder_id: a.holderId,
+    user_id: a.userId,
+    phone: a.phone,
+    email: a.email,
+    status: a.status,
+    name: a.fullName,
+    kyc_status: a.kycStatus,
+    agent_profile: a.agentProfile
+      ? {
+          agent_code: a.agentProfile.agentCode,
+          outlet_name: a.agentProfile.outletName,
+          district: a.agentProfile.district,
+          commission_rate: a.agentProfile.commissionRate,
+        }
+      : null,
+    wallet_id: a.walletId,
+    wallet_no: a.walletNo,
+    wallet_status: a.walletStatus,
+    balance: a.balance,
+  }));
 }
 
 export async function createAgent(payload) {
@@ -337,10 +508,21 @@ export async function createAgent(payload) {
 
     return newAgent;
   }
-  return request('POST', '/admin/agents', payload);
+  return request('POST', '/admin/agents', {
+    fullName: payload.fullName ?? payload.name,
+    phone: payload.phone,
+    email: payload.email || null,
+    dateOfBirth: payload.dateOfBirth ?? payload.date_of_birth,
+    address: payload.address,
+    password: payload.password,
+    agentCode: payload.agentCode ?? payload.agent_code,
+    outletName: payload.outletName ?? payload.outlet_name,
+    district: payload.district,
+    commissionRate: payload.commissionRate ?? payload.commission_rate,
+  });
 }
 
-export async function loadFloat({ agentWalletNo, amount }) {
+export async function loadFloat({ agentWalletNo, amount, idempotencyKey }) {
   if (USE_MOCK) {
     await delay();
     const wallet = db.wallets.find((w) => w.wallet_no === agentWalletNo);
@@ -370,7 +552,12 @@ export async function loadFloat({ agentWalletNo, amount }) {
 
     return txn;
   }
-  return request('POST', '/admin/float-load', { agentWalletNo, amount });
+  const res = await request('POST', '/admin/float-load', {
+    agentWalletNo,
+    amount: String(amount).trim(),
+    idempotencyKey: idempotencyKey || crypto.randomUUID(),
+  });
+  return adaptAdminTransaction(res);
 }
 
 export async function listWallets(filters = {}) {
@@ -412,7 +599,11 @@ export async function listWallets(filters = {}) {
   Object.entries(filters).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') params.set(k, v);
   });
-  return request('GET', `/admin/wallets?${params.toString()}`);
+  const res = await request('GET', `/admin/wallets?${params.toString()}`);
+  return {
+    ...res,
+    items: (res.items || []).map(adaptAdminWallet),
+  };
 }
 
 export async function setWalletStatus(id, status) {
@@ -446,7 +637,8 @@ export async function listLimits(walletId) {
     await delay();
     return db.walletLimits.filter((l) => l.wallet_id === Number(walletId));
   }
-  return request('GET', `/admin/wallets/${walletId}/limits`);
+  const rows = await request('GET', `/admin/wallets/${walletId}/limits`);
+  return Array.isArray(rows) ? rows.map(adaptWalletLimit) : [];
 }
 
 export async function addLimit(walletId, payload) {
@@ -475,7 +667,17 @@ export async function addLimit(walletId, payload) {
 
     return newLimit;
   }
-  return request('POST', `/admin/wallets/${walletId}/limits`, payload);
+  const body = {
+    limitType: payload.limitType ?? payload.limit_type,
+    maxAmount: String(payload.maxAmount ?? payload.max_amount).trim(),
+    effectiveFrom: payload.effectiveFrom ?? payload.effective_from,
+  };
+  const effectiveTo = payload.effectiveTo ?? payload.effective_to;
+  if (effectiveTo) {
+    body.effectiveTo = effectiveTo;
+  }
+  const created = await request('POST', `/admin/wallets/${walletId}/limits`, body);
+  return adaptWalletLimit(created);
 }
 
 export async function endLimit(walletId, type, from) {
@@ -489,7 +691,11 @@ export async function endLimit(walletId, type, from) {
     }
     return { success: true };
   }
-  return request('POST', `/admin/wallets/${walletId}/limits/end`, { type, from });
+  const updated = await request('PATCH', `/admin/wallets/${walletId}/limits`, {
+    limitType: type,
+    effectiveFrom: from,
+  });
+  return adaptWalletLimit(updated);
 }
 
 export async function listFeeRules() {
@@ -497,7 +703,8 @@ export async function listFeeRules() {
     await delay();
     return [...db.feeRules];
   }
-  return request('GET', '/admin/fee-rules');
+  const rows = await request('GET', '/admin/fee-rules');
+  return Array.isArray(rows) ? rows.map(adaptFeeRule) : [];
 }
 
 export async function createFeeRule(payload) {
@@ -517,7 +724,16 @@ export async function createFeeRule(payload) {
     db.feeRules.push(rule);
     return rule;
   }
-  return request('POST', '/admin/fee-rules', payload);
+  const created = await request('POST', '/admin/fee-rules', {
+    typeCode: payload.typeCode ?? payload.type_code,
+    minAmount: String(payload.minAmount ?? payload.min_amount).trim(),
+    maxAmount: String(payload.maxAmount ?? payload.max_amount).trim(),
+    feeFlat: String(payload.feeFlat ?? payload.fee_flat).trim(),
+    feePercent: String(payload.feePercent ?? payload.fee_percent).trim(),
+    effectiveFrom: payload.effectiveFrom ?? payload.effective_from,
+    effectiveTo: (payload.effectiveTo ?? payload.effective_to) || null,
+  });
+  return adaptFeeRule(created);
 }
 
 export async function updateFeeRule(id, payload) {
@@ -528,7 +744,16 @@ export async function updateFeeRule(id, payload) {
     Object.assign(rule, payload);
     return rule;
   }
-  return request('PUT', `/admin/fee-rules/${id}`, payload);
+  const updated = await request('PATCH', `/admin/fee-rules/${id}`, {
+    typeCode: payload.typeCode ?? payload.type_code,
+    minAmount: String(payload.minAmount ?? payload.min_amount).trim(),
+    maxAmount: String(payload.maxAmount ?? payload.max_amount).trim(),
+    feeFlat: String(payload.feeFlat ?? payload.fee_flat).trim(),
+    feePercent: String(payload.feePercent ?? payload.fee_percent).trim(),
+    effectiveFrom: payload.effectiveFrom ?? payload.effective_from,
+    effectiveTo: (payload.effectiveTo ?? payload.effective_to) || null,
+  });
+  return adaptFeeRule(updated);
 }
 
 export async function deleteFeeRule(id) {
@@ -546,7 +771,8 @@ export async function listRiskRules() {
     await delay();
     return [...db.riskRules];
   }
-  return request('GET', '/admin/risk-rules');
+  const rows = await request('GET', '/risk-rules');
+  return Array.isArray(rows) ? rows.map(adaptRiskRule) : [];
 }
 
 export async function updateRiskRule(id, payload) {
@@ -558,7 +784,12 @@ export async function updateRiskRule(id, payload) {
     if (payload.severity) rule.severity = payload.severity;
     return rule;
   }
-  return request('PATCH', `/admin/risk-rules/${id}`, payload);
+  const body = {};
+  const isActive = payload.isActive ?? payload.is_active;
+  if (isActive !== undefined) body.isActive = Boolean(isActive);
+  if (payload.severity !== undefined) body.severity = payload.severity;
+  const updated = await request('PATCH', `/risk-rules/${id}`, body);
+  return adaptRiskRule(updated);
 }
 
 export async function getRiskParams(id) {
@@ -567,7 +798,7 @@ export async function getRiskParams(id) {
     const rule = db.riskRules.find((r) => r.rule_id === Number(id));
     return rule ? rule.params : {};
   }
-  return request('GET', `/admin/risk-rules/${id}/params`);
+  return request('GET', `/risk-rules/${id}/params`);
 }
 
 export async function saveRiskParams(id, params) {
@@ -592,7 +823,7 @@ export async function saveRiskParams(id, params) {
 
     return rule.params;
   }
-  return request('PUT', `/admin/risk-rules/${id}/params`, { params });
+  return request('PUT', `/risk-rules/${id}/params`, { params });
 }
 
 export async function listAllTransactions(filters = {}) {
@@ -638,7 +869,11 @@ export async function listAllTransactions(filters = {}) {
   Object.entries(filters).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') params.set(k, v);
   });
-  return request('GET', `/admin/transactions?${params.toString()}`);
+  const res = await request('GET', `/admin/transactions?${params.toString()}`);
+  return {
+    ...res,
+    items: (res.items || []).map(adaptAdminTransaction),
+  };
 }
 
 export async function reverseTransaction(id, { reason }) {
@@ -677,7 +912,16 @@ export async function reverseTransaction(id, { reason }) {
 
     return reversal;
   }
-  return request('POST', `/admin/transactions/${id}/reverse`, { reason });
+  const res = await request('POST', `/admin/transactions/${id}/reverse`, { reason });
+  return {
+    transaction_id: res.reversalTransactionId,
+    reference_no: res.referenceNo,
+    original_transaction_id: res.originalTransactionId,
+    original_status: res.originalStatus,
+    amount: res.amount,
+    fee_refunded: res.feeRefunded,
+    created_at: res.createdAt,
+  };
 }
 
 export async function ledgerAccounts() {
@@ -689,7 +933,17 @@ export async function ledgerAccounts() {
       balance: db.getAccountBalance(a.ledger_account_id),
     }));
   }
-  return request('GET', '/admin/ledger/accounts');
+  const rows = await request('GET', '/ledger/accounts');
+  return (Array.isArray(rows) ? rows : []).map((a) => ({
+    ledger_account_id: a.ledgerAccountId,
+    account_kind: a.accountKind,
+    wallet_id: a.walletId,
+    system_code: a.systemCode,
+    name: a.name,
+    wallet_no: a.walletNo,
+    allow_negative: Boolean(a.allowNegative),
+    balance: a.balance,
+  }));
 }
 
 export async function trialBalance() {
@@ -697,7 +951,21 @@ export async function trialBalance() {
     await delay();
     return db.getTrialBalance();
   }
-  return request('GET', '/admin/ledger/trial-balance');
+  const res = await request('GET', '/ledger/trial-balance');
+  return {
+    accounts: (res.accounts || []).map((a) => ({
+      ledger_account_id: a.ledgerAccountId,
+      account_kind: a.accountKind,
+      wallet_id: a.walletId,
+      system_code: a.systemCode,
+      name: a.name,
+      wallet_no: a.walletNo,
+      allow_negative: Boolean(a.allowNegative),
+      balance: a.balance,
+    })),
+    trial_balance: res.trialBalance,
+    is_balanced: Boolean(res.isBalanced),
+  };
 }
 
 export async function getJournal(reference) {
@@ -705,7 +973,31 @@ export async function getJournal(reference) {
     await delay();
     return db.getJournalByReference(reference);
   }
-  return request('GET', `/admin/ledger/journal?reference=${encodeURIComponent(reference)}`);
+  const j = await request('GET', `/ledger/journals/${encodeURIComponent(reference)}`);
+  return {
+    journal_id: j.journalId,
+    transaction_id: j.transactionId,
+    reference_no: j.referenceNo,
+    type_code: j.typeCode,
+    status: j.status,
+    posted_at: j.postedAt,
+    description: j.description,
+    total_debit: j.totalDebit,
+    total_credit: j.totalCredit,
+    is_balanced: Boolean(j.isBalanced),
+    entries: (j.entries || []).map((e) => ({
+      entry_id: e.entryId,
+      ledger_account_id: e.ledgerAccountId,
+      account_kind: e.accountKind,
+      account_name: e.accountName,
+      account_ref: e.accountRef,
+      side: e.side,
+      amount: e.amount,
+      debit: e.debit,
+      credit: e.credit,
+      created_at: e.createdAt,
+    })),
+  };
 }
 
 export async function auditLogs(filters = {}) {
@@ -740,8 +1032,23 @@ export async function auditLogs(filters = {}) {
     return { items, page, pageSize, total };
   }
   const params = new URLSearchParams();
-  Object.entries(filters).forEach(([k, v]) => {
+  const mappedFilters = {
+    action: filters.action,
+    entityType: filters.entityType ?? filters.entity_type,
+    entityId: filters.entityId ?? filters.entity_id,
+    actorUserId: filters.actorUserId ?? filters.actor_user_id,
+    from: filters.from,
+    to: filters.to,
+    search: filters.search,
+    page: filters.page,
+    pageSize: filters.pageSize,
+  };
+  Object.entries(mappedFilters).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') params.set(k, v);
   });
-  return request('GET', `/admin/audit?${params.toString()}`);
+  const res = await request('GET', `/audit-logs?${params.toString()}`);
+  return {
+    ...res,
+    items: (res.items || []).map(adaptAuditLog),
+  };
 }

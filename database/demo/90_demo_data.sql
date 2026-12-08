@@ -17,14 +17,16 @@ INSERT INTO app_users (phone, email, password_hash) VALUES
   ('01700000001', 'analyst@sentinelpay.test', '$2b$10$PLACEHOLDER_HASH_REPLACE_IN_APP'),
   ('01711111111', NULL, '$2b$10$PLACEHOLDER_HASH_REPLACE_IN_APP'),
   ('01722222222', NULL, '$2b$10$PLACEHOLDER_HASH_REPLACE_IN_APP'),
-  ('01733333333', NULL, '$2b$10$PLACEHOLDER_HASH_REPLACE_IN_APP');
+  ('01733333333', NULL, '$2b$10$PLACEHOLDER_HASH_REPLACE_IN_APP'),
+  ('01788888888', 'auditor@sentinelpay.test', '$2b$10$PLACEHOLDER_HASH_REPLACE_IN_APP');
 
 INSERT INTO user_roles (user_id, role_id)
 SELECT u.user_id, r.role_id FROM app_users u JOIN roles r
   ON (u.phone = '01700000000' AND r.role_name = 'ADMIN')
   OR (u.phone = '01700000001' AND r.role_name = 'FRAUD_ANALYST')
   OR (u.phone IN ('01711111111','01722222222') AND r.role_name = 'CUSTOMER')
-  OR (u.phone = '01733333333' AND r.role_name = 'AGENT');
+  OR (u.phone = '01733333333' AND r.role_name = 'AGENT')
+  OR (u.phone = '01788888888' AND r.role_name = 'AUDITOR');
 
 INSERT INTO account_holders (user_id, holder_type, full_name, date_of_birth, address, kyc_status)
 SELECT user_id, 'CUSTOMER', 'Demo Customer One', '1999-04-12', 'Dhaka', 'VERIFIED' FROM app_users WHERE phone = '01711111111';

@@ -27,17 +27,29 @@ export async function request(method, path, body = null, customHeaders = {}) {
   try {
     const res = await fetch(url, options);
 
+    const data = await res.json().catch(() => null);
+
     if (res.status === 401) {
       localStorage.removeItem('sentinelpay_session');
-      if (window.location.pathname !== '/login') {
+      const publicPaths = ['/login', '/register', '/styleguide'];
+      const isAuthEndpoint =
+        path === '/auth/me' ||
+        path === 'auth/me' ||
+        path.startsWith('/auth/login') ||
+        path.startsWith('auth/login');
+      if (!isAuthEndpoint && !publicPaths.includes(window.location.pathname)) {
         window.location.href = '/login';
       }
-      const err = new Error('Unauthorized');
-      err.code = 'UNAUTHORIZED';
+      const errPayload = data?.error || {
+        code: 'UNAUTHENTICATED',
+        message: data?.message || 'Unauthorized',
+      };
+      const err = new Error(errPayload.message);
+      err.code = errPayload.code;
+      err.details = errPayload.details;
+      err.status = 401;
       throw err;
     }
-
-    const data = await res.json().catch(() => null);
 
     if (!res.ok) {
       const errPayload = data?.error || {
@@ -46,6 +58,8 @@ export async function request(method, path, body = null, customHeaders = {}) {
       };
       const error = new Error(errPayload.message);
       error.code = errPayload.code;
+      error.details = errPayload.details;
+      error.status = res.status;
       throw error;
     }
 

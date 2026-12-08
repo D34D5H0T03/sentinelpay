@@ -5,6 +5,21 @@ import { delay } from '../mock/delay';
 import { me } from './auth';
 import { maskName } from '../lib/format';
 
+function adaptWalletSummary(w) {
+  if (!w) return w;
+  return {
+    wallet_id: w.walletId,
+    holder_id: w.holderId,
+    wallet_no: w.walletNo,
+    label: w.label,
+    status: w.status,
+    wallet_type: w.walletType,
+    opened_at: w.openedAt,
+    closed_at: w.closedAt ?? null,
+    balance: w.balance,
+  };
+}
+
 export async function listWallets() {
   if (USE_MOCK) {
     await delay();
@@ -17,7 +32,8 @@ export async function listWallets() {
       balance: db.getWalletBalance(w.wallet_id),
     }));
   }
-  return request('GET', '/wallets');
+  const rows = await request('GET', '/wallets');
+  return Array.isArray(rows) ? rows.map(adaptWalletSummary) : [];
 }
 
 export async function getWallet(id) {
@@ -41,7 +57,23 @@ export async function getWallet(id) {
       holder: user ? { name: user.name, phone: user.phone, kyc_status: user.kyc_status } : null,
     };
   }
-  return request('GET', `/wallets/${id}`);
+  const w = await request('GET', `/wallets/${id}`);
+  return {
+    ...adaptWalletSummary(w),
+    user_id: w.userId,
+    limits: {
+      per_txn: w.limits?.perTxn || { max: '0.00', remaining: '0.00' },
+      daily: w.limits?.daily || { max: '0.00', used: '0.00', remaining: '0.00' },
+      monthly: w.limits?.monthly || { max: '0.00', used: '0.00', remaining: '0.00' },
+    },
+    holder: w.holder
+      ? {
+          name: w.holder.fullName ?? w.holder.name,
+          phone: w.holder.phone,
+          kyc_status: w.holder.kycStatus,
+        }
+      : null,
+  };
 }
 
 export async function getStatement(id, filters = {}) {
@@ -54,7 +86,24 @@ export async function getStatement(id, filters = {}) {
   if (filters.to) params.set('to', filters.to);
   if (filters.page) params.set('page', filters.page);
   if (filters.pageSize) params.set('pageSize', filters.pageSize);
-  return request('GET', `/wallets/${id}/statement?${params.toString()}`);
+  const res = await request('GET', `/wallets/${id}/statement?${params.toString()}`);
+  return {
+    ...res,
+    items: (res.items || []).map((r) => ({
+      entry_id: r.entryId,
+      transaction_id: r.transactionId,
+      posted_at: r.postedAt,
+      reference_no: r.referenceNo,
+      txn_type: r.txnType,
+      description: r.description,
+      side: r.side,
+      amount: r.amount,
+      debit: r.debit,
+      credit: r.credit,
+      counterparty: r.counterparty,
+      running_balance: r.runningBalance,
+    })),
+  };
 }
 
 export async function lookupWallet(walletNo) {
@@ -78,7 +127,14 @@ export async function lookupWallet(walletNo) {
       masked_name: maskName(holderName),
     };
   }
-  return request('GET', `/wallets/lookup?walletNo=${encodeURIComponent(walletNo)}`);
+  const res = await request('GET', `/wallets/lookup?walletNo=${encodeURIComponent(walletNo)}`);
+  return {
+    wallet_id: res.walletId,
+    wallet_no: res.walletNo,
+    status: res.status,
+    wallet_type: res.walletType,
+    masked_name: res.maskedName,
+  };
 }
 
 export async function openWallet({ label }) {
@@ -126,5 +182,6 @@ export async function openWallet({ label }) {
       balance: '0.00',
     };
   }
-  return request('POST', '/wallets/open', { label });
+  const created = await request('POST', '/wallets', { label });
+  return adaptWalletSummary(created);
 }

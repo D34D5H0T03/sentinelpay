@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import PageHeader from '../../components/layout/PageHeader';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -8,6 +8,8 @@ import KeyValue, { KeyValueRow } from '../../components/ui/KeyValue';
 import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/ui/Toast';
 import { formatDate } from '../../lib/format';
+import { getErrorMessage } from '../../lib/errors';
+import * as authApi from '../../api/auth';
 
 export default function ProfilePage() {
   const { user, refreshUser } = useAuth();
@@ -16,6 +18,10 @@ export default function ProfilePage() {
   const [address, setAddress] = useState(user?.address || '');
   const [addressSaving, setAddressSaving] = useState(false);
 
+  useEffect(() => {
+    setAddress(user?.address || '');
+  }, [user?.address]);
+
   // Change password form state
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -23,17 +29,21 @@ export default function ProfilePage() {
   const [passwordError, setPasswordError] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
 
+  const hasHolderProfile = user?.holder_id != null;
+
   const handleSaveAddress = async (e) => {
     e.preventDefault();
-    if (!address.trim()) return;
+    if (!address.trim() || !hasHolderProfile) return;
     setAddressSaving(true);
-    // Simulating profile update
-    setTimeout(() => {
-      setAddressSaving(false);
+    try {
+      await authApi.updateProfile({ address: address.trim() });
       showToast('Address updated successfully.', 'success');
-      if (user) user.address = address.trim();
-      refreshUser();
-    }, 300);
+      await refreshUser();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setAddressSaving(false);
+    }
   };
 
   const handleChangePassword = async (e) => {
@@ -44,8 +54,8 @@ export default function ProfilePage() {
       setPasswordError('Current password is required.');
       return;
     }
-    if (!newPassword || newPassword.length < 6) {
-      setPasswordError('New password must be at least 6 characters.');
+    if (!newPassword || newPassword.length < 8) {
+      setPasswordError('New password must be at least 8 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -54,13 +64,17 @@ export default function ProfilePage() {
     }
 
     setPasswordSaving(true);
-    setTimeout(() => {
-      setPasswordSaving(false);
+    try {
+      await authApi.changePassword({ currentPassword, newPassword });
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       showToast('Password changed successfully.', 'success');
-    }, 350);
+    } catch (err) {
+      setPasswordError(getErrorMessage(err));
+    } finally {
+      setPasswordSaving(false);
+    }
   };
 
   return (
@@ -94,28 +108,30 @@ export default function ProfilePage() {
       </Card>
 
       {/* Editable Address Card */}
-      <Card title="Residential address" subtitle="Used for identity verification and correspondence">
-        <form onSubmit={handleSaveAddress} className="space-y-4">
-          <Input
-            label="Street and area address"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="House, Road, Area, District"
-            required
-          />
+      {hasHolderProfile && (
+        <Card title="Residential address" subtitle="Used for identity verification and correspondence">
+          <form onSubmit={handleSaveAddress} className="space-y-4">
+            <Input
+              label="Street and area address"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="House, Road, Area, District"
+              required
+            />
 
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              variant="secondary"
-              loading={addressSaving}
-              loadingText="Saving..."
-            >
-              Update address
-            </Button>
-          </div>
-        </form>
-      </Card>
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                variant="secondary"
+                loading={addressSaving}
+                loadingText="Saving..."
+              >
+                Update address
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
 
       {/* Change Password Card */}
       <Card title="Change password" subtitle="Keep your mobile financial account secure">
@@ -141,7 +157,7 @@ export default function ProfilePage() {
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="At least 6 characters"
+              placeholder="At least 8 characters"
               required
             />
 

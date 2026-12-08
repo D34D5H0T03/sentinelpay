@@ -4,6 +4,65 @@ import { db } from '../mock/db';
 import { delay } from '../mock/delay';
 import { me } from './auth';
 
+function adaptAlert(a) {
+  if (!a) return a;
+  return {
+    alert_id: a.alertId,
+    rule_id: a.ruleId,
+    rule_code: a.ruleCode,
+    rule_description: a.ruleDescription ?? '',
+    severity: a.severity,
+    wallet_id: a.walletId,
+    wallet_no: a.walletNo,
+    triggering_transaction_id: a.triggeringTransactionId ?? null,
+    case_id: a.caseId ?? null,
+    case_no: a.caseNo ?? null,
+    window_start: a.windowStart,
+    window_end: a.windowEnd,
+    status: a.status,
+    details:
+      typeof a.details === 'string'
+        ? a.details
+        : a.details
+          ? JSON.stringify(a.details)
+          : '',
+    created_at: a.createdAt,
+  };
+}
+
+function adaptCaseSummary(c) {
+  if (!c) return c;
+  return {
+    case_id: c.caseId,
+    case_no: c.caseNo,
+    assigned_analyst_id: c.assignedAnalystId ?? null,
+    assigned_analyst_phone: c.assignedAnalystPhone ?? null,
+    assigned_analyst_name: c.assignedAnalystName || 'Unassigned',
+    status: c.status,
+    outcome: c.outcome ?? null,
+    opened_at: c.openedAt,
+    closed_at: c.closedAt ?? null,
+    alert_ids: c.alertIds || [],
+    alert_count: c.alertCount ?? c.alerts?.length ?? 0,
+    note: c.note ?? null,
+  };
+}
+
+function adaptCaseDetail(c) {
+  if (!c) return c;
+  return {
+    ...adaptCaseSummary(c),
+    alerts: (c.alerts || []).map(adaptAlert),
+    events: (c.events || []).map((e) => ({
+      id: e.eventId,
+      title: `${e.eventType}: ${e.actorName || e.actorPhone || 'Analyst'}`,
+      description: e.body,
+      timestamp: e.createdAt,
+      actor: e.actorName || e.actorPhone,
+    })),
+  };
+}
+
 export async function listAlerts(filters = {}) {
   if (USE_MOCK) {
     await delay();
@@ -39,7 +98,11 @@ export async function listAlerts(filters = {}) {
   Object.entries(filters).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') params.set(k, v);
   });
-  return request('GET', `/fraud/alerts?${params.toString()}`);
+  const res = await request('GET', `/fraud/alerts?${params.toString()}`);
+  return {
+    ...res,
+    items: (res.items || []).map(adaptAlert),
+  };
 }
 
 export async function getAlert(id) {
@@ -98,7 +161,34 @@ export async function getAlert(id) {
       window_transactions: windowTxns,
     };
   }
-  return request('GET', `/fraud/alerts/${id}`);
+  const a = await request('GET', `/fraud/alerts/${id}`);
+  return {
+    ...adaptAlert(a),
+    rule_params: a.ruleParams || {},
+    wallet: a.wallet
+      ? {
+          wallet_id: a.wallet.walletId,
+          wallet_no: a.wallet.walletNo,
+          status: a.wallet.status,
+          balance: a.wallet.balance,
+          holder_name: a.wallet.holderName,
+          holder_phone: a.wallet.holderPhone,
+          kyc_status: a.wallet.kycStatus,
+        }
+      : null,
+    window_transactions: (a.windowTransactions || []).map((t) => ({
+      transaction_id: t.transactionId,
+      reference_no: t.referenceNo,
+      type_code: t.typeCode,
+      status: t.status,
+      amount: t.amount,
+      fee_amount: t.feeAmount,
+      source_ref: t.sourceRef ?? '—',
+      dest_ref: t.destRef ?? '—',
+      created_at: t.createdAt,
+      completed_at: t.completedAt,
+    })),
+  };
 }
 
 export async function updateAlert(id, { status, reason }) {
@@ -125,7 +215,10 @@ export async function updateAlert(id, { status, reason }) {
 
     return alert;
   }
-  return request('PATCH', `/fraud/alerts/${id}`, { status, reason });
+  const body = { status };
+  if (reason) body.reason = reason;
+  const res = await request('PATCH', `/fraud/alerts/${id}`, body);
+  return adaptAlert(res);
 }
 
 export async function listCases(filters = {}) {
@@ -161,7 +254,11 @@ export async function listCases(filters = {}) {
   Object.entries(filters).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') params.set(k, v);
   });
-  return request('GET', `/fraud/cases?${params.toString()}`);
+  const res = await request('GET', `/fraud/cases?${params.toString()}`);
+  return {
+    ...res,
+    items: (res.items || []).map(adaptCaseSummary),
+  };
 }
 
 export async function createCase({ alertIds }) {
@@ -209,7 +306,8 @@ export async function createCase({ alertIds }) {
 
     return newCase;
   }
-  return request('POST', '/fraud/cases', { alertIds });
+  const created = await request('POST', '/fraud/cases', { alertIds });
+  return adaptCaseDetail(created);
 }
 
 export async function getCase(id) {
@@ -243,7 +341,8 @@ export async function getCase(id) {
       events,
     };
   }
-  return request('GET', `/fraud/cases/${id}`);
+  const c = await request('GET', `/fraud/cases/${id}`);
+  return adaptCaseDetail(c);
 }
 
 export async function updateCase(id, { assignedAnalystId, status }) {
@@ -284,7 +383,11 @@ export async function updateCase(id, { assignedAnalystId, status }) {
 
     return fraudCase;
   }
-  return request('PATCH', `/fraud/cases/${id}`, { assignedAnalystId, status });
+  const payload = {};
+  if (assignedAnalystId !== undefined) payload.assignedAnalystId = assignedAnalystId;
+  if (status !== undefined) payload.status = status;
+  const updated = await request('PATCH', `/fraud/cases/${id}`, payload);
+  return adaptCaseDetail(updated);
 }
 
 export async function addCaseEvent(id, { body }) {
@@ -355,7 +458,10 @@ export async function closeCase(id, { outcome, note }) {
 
     return fraudCase;
   }
-  return request('POST', `/fraud/cases/${id}/close`, { outcome, note });
+  const body = { outcome };
+  if (note) body.note = note;
+  const closed = await request('POST', `/fraud/cases/${id}/close`, body);
+  return adaptCaseDetail(closed);
 }
 
 export async function stats() {
@@ -434,7 +540,31 @@ export async function stats() {
       open_cases_per_analyst: openCasesPerAnalyst,
     };
   }
-  return request('GET', '/fraud/stats');
+  const s = await request('GET', '/fraud/stats');
+  return {
+    alerts_by_rule: (s.alertsByRule || []).map((r) => ({
+      name: r.ruleCode,
+      rule_code: r.ruleCode,
+      description: r.description,
+      count: r.count,
+    })),
+    alerts_per_day: s.alertsPerDay || [],
+    false_positive_rate: (s.falsePositiveRate || []).map((r) => ({
+      rule: r.ruleCode,
+      description: r.description,
+      total: r.total,
+      falsePositives: r.falsePositives,
+      fpRate: r.fpRate,
+    })),
+    open_cases_per_analyst: (s.analystWorkload || []).map((a) => ({
+      analyst_id: a.analystId,
+      name: a.name,
+      phone: a.phone,
+      email: a.email,
+      open_cases: a.openCases,
+      closed_cases: a.closedCases,
+    })),
+  };
 }
 
 export async function runRules() {
@@ -471,5 +601,9 @@ export async function runRules() {
 
     return { alerts_created: 1 };
   }
-  return request('POST', '/fraud/rules/run');
+  const res = await request('POST', '/fraud/run', {});
+  return {
+    alerts_created: res.alertsCreated ?? 0,
+    as_of: res.asOf ?? null,
+  };
 }

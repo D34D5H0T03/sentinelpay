@@ -47,8 +47,10 @@ export default function CashInPage() {
     try {
       const data = await agentApi.lookupCustomer(cleanPhone);
       setCustomer(data);
+      return data;
     } catch (err) {
       setLookupError(getErrorMessage(err));
+      return null;
     } finally {
       setLookupLoading(false);
     }
@@ -73,8 +75,10 @@ export default function CashInPage() {
   const handleProceedToReview = async (e) => {
     e.preventDefault();
     if (!validate()) return;
-    if (!customer) {
-      await handleLookup(phone);
+    let verifiedCustomer = customer;
+    if (!verifiedCustomer) {
+      verifiedCustomer = await handleLookup(phone);
+      if (!verifiedCustomer) return;
     }
     setStep(1);
   };
@@ -252,9 +256,15 @@ export default function CashInPage() {
               </div>
 
               <KeyValue className="text-left">
-                <KeyValueRow label="Customer" value={`${result.data?.customer_name} (${result.data?.customer_phone})`} />
+                <KeyValueRow
+                  label="Customer"
+                  value={`${result.data?.customer_name || customer?.name || 'Customer'} (${result.data?.customer_phone || phone})`}
+                />
                 <KeyValueRow label="Fee" value="৳ 0.00" />
-                <KeyValueRow label="Float after" value={formatMoney(result.data?.float_after)} />
+                <KeyValueRow
+                  label="Float after"
+                  value={result.data?.float_after != null ? formatMoney(result.data.float_after) : '—'}
+                />
               </KeyValue>
 
               <div className="pt-4 flex justify-center gap-3">

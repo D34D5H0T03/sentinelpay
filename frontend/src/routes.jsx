@@ -140,7 +140,7 @@ export default function AppRoutes() {
         <Route
           path="/transactions/:id"
           element={
-            <ProtectedRoute allowedRoles={['CUSTOMER', 'ADMIN', 'AGENT']}>
+            <ProtectedRoute allowedRoles={['CUSTOMER', 'ADMIN', 'AGENT', 'FRAUD_ANALYST', 'AUDITOR']}>
               <TransactionReceiptPage />
             </ProtectedRoute>
           }

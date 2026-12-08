@@ -7,6 +7,7 @@ const DEMO_PHONES = [
   "01711111111", // CUSTOMER
   "01722222222", // CUSTOMER
   "01733333333", // AGENT
+  "01788888888", // AUDITOR
 ];
 
 async function seedUsers() {
@@ -32,7 +33,7 @@ async function seedUsers() {
 
   if (Number(rows[0].total) !== DEMO_PHONES.length) {
     throw new Error(
-      "Expected all five demo users. Load the demo database first.",
+      `Expected all ${DEMO_PHONES.length} demo users. Load the demo database first.`,
     );
   }
 
