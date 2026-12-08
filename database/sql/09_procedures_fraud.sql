@@ -153,7 +153,10 @@ proc: BEGIN
              t.transaction_id,
              t.amount,
              t.completed_at,
-             wl.max_amount AS per_txn_limit,
+             LEAST(
+               COALESCE(wl.max_amount, gwl.max_amount),
+               COALESCE(wsl.max_amount, COALESCE(wl.max_amount, gwl.max_amount))
+             ) AS per_txn_limit,
              ROW_NUMBER() OVER (
                PARTITION BY w.wallet_id, t.transaction_id
                ORDER BY wl.effective_from DESC
@@ -164,12 +167,20 @@ proc: BEGIN
         JOIN ledger_accounts la   ON la.ledger_account_id = td.source_account_id
         JOIN wallets w            ON w.wallet_id = la.wallet_id
         JOIN wallet_types wt      ON wt.wallet_type_id = w.wallet_type_id
-        JOIN wallet_limits wl
+        JOIN account_holders h    ON h.holder_id = w.holder_id
+        LEFT JOIN global_wallet_limits gwl
+          ON gwl.kyc_status = h.kyc_status
+         AND gwl.limit_type = 'PER_TXN'
+        LEFT JOIN wallet_limits wl
           ON wl.wallet_id = w.wallet_id
          AND wl.limit_type = 'PER_TXN'
          AND wl.effective_from <= DATE(t.completed_at)
          AND (wl.effective_to IS NULL OR wl.effective_to >= DATE(t.completed_at))
+        LEFT JOIN wallet_self_limits wsl
+          ON wsl.wallet_id = w.wallet_id
+         AND wsl.limit_type = 'PER_TXN'
        WHERE wt.code = 'PERSONAL'
+         AND COALESCE(wl.max_amount, gwl.max_amount) IS NOT NULL
          AND t.status IN ('COMPLETED', 'REVERSED')
          AND tt.code NOT IN ('REVERSAL', 'SELF_TRANSFER')
          AND t.completed_at IS NOT NULL

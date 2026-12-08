@@ -17,8 +17,10 @@ CREATE USER IF NOT EXISTS 'sentinel_app'@'localhost' IDENTIFIED BY 'sentinel123'
 GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.roles             TO 'sentinel_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.user_roles        TO 'sentinel_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.beneficiaries     TO 'sentinel_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.wallet_types      TO 'sentinel_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.wallet_limits     TO 'sentinel_app'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.wallet_types         TO 'sentinel_app'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.global_wallet_limits TO 'sentinel_app'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.wallet_limits        TO 'sentinel_app'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.wallet_self_limits   TO 'sentinel_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.transaction_types TO 'sentinel_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.fee_rules         TO 'sentinel_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON sentinelpay.risk_rules        TO 'sentinel_app'@'localhost';

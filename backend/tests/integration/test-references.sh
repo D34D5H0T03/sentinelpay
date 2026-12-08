@@ -126,7 +126,7 @@ request GET "$BASE_URL/api/reference" '' -b "$CUSTOMER_COOKIE"
 assert_status 200 "$HTTP_CODE" 'Authenticated user can fetch /api/reference'
 assert_json '(.roles | length) == 5' 'Reference contains all 5 roles'
 assert_json '(.walletTypes | length) == 2' 'Reference contains both wallet types'
-assert_json '(.transactionTypes | length) == 5' 'Reference contains all 5 transaction types'
+assert_json '(.transactionTypes | length) == 6' 'Reference contains all 6 transaction types'
 assert_json '(.feeRules | length) >= 2 and (.feeRules[0].feeFlat | type == "string") and (.feeRules[0].typeCode | type == "string")' 'Reference includes active fee rules with string money fields'
 assert_json '(.riskRules | length) == 3 and (.riskRules[0].isActive | type == "boolean")' 'Reference includes all 3 risk rules with boolean isActive'
 assert_json '(.enums.walletStatuses | index("ACTIVE") != null) and (.enums.limitTypes | index("PER_TXN") != null)' 'Reference includes enum lists'

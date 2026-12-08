@@ -8,6 +8,7 @@ import { validate } from "../../middleware/validate.js";
 import {
   dashboard,
   deleteWalletLimit,
+  getGlobalLimits,
   getUser,
   listAgents,
   listHolders,
@@ -25,6 +26,7 @@ import {
   postReverseTransaction,
   postUser,
   postWalletLimit,
+  putGlobalLimits,
   putUserRoles,
 } from "./admin.controller.js";
 import {
@@ -43,9 +45,11 @@ import {
   deleteWalletLimitParamsSchema,
   endWalletLimitSchema,
   floatLoadSchema,
+  globalLimitTierParamsSchema,
   replaceUserRolesSchema,
   reverseTransactionSchema,
   updateAgentSchema,
+  updateGlobalLimitsSchema,
   updateHolderKycSchema,
   updateUserStatusSchema,
   updateWalletStatusSchema,
@@ -130,6 +134,14 @@ router.delete(
   "/wallets/:id/limits/:type/:from",
   validate(deleteWalletLimitParamsSchema, "params"),
   deleteWalletLimit,
+);
+
+router.get("/global-limits", getGlobalLimits);
+router.put(
+  "/global-limits/:kycStatus",
+  validate(globalLimitTierParamsSchema, "params"),
+  validate(updateGlobalLimitsSchema),
+  putGlobalLimits,
 );
 
 router.post(

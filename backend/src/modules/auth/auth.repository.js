@@ -159,19 +159,6 @@ export async function insertWallet(executor, holderId, walletTypeId, walletNo) {
   return Number(result.insertId);
 }
 
-// Apply the same initial limits used by the demo database.
-export async function insertDefaultWalletLimits(executor, walletId) {
-  await executor.execute(
-    `INSERT INTO wallet_limits
-       (wallet_id, limit_type, effective_from, max_amount)
-     VALUES
-       (?, 'PER_TXN', CURDATE(), 25000.00),
-       (?, 'DAILY', CURDATE(), 50000.00),
-       (?, 'MONTHLY', CURDATE(), 200000.00)`,
-    [walletId, walletId, walletId],
-  );
-}
-
 // Update the last-login timestamp, but only for active users.
 export async function updateLastLoginAt(executor, userId) {
   await executor.execute(

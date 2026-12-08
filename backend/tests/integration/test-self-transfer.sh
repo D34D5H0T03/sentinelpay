@@ -162,11 +162,11 @@ SELF_TXN_REF="$(jq -r '.referenceNo' "$BODY_FILE")"
 
 request POST "$BASE_URL/api/transactions/self-transfer" "$(jq -n --argjson from "$MAIN_WALLET_ID" --argjson to "$SAVINGS_WALLET_ID" --arg ik "$SELF_IK" '{fromWalletId:$from,toWalletId:$to,amount:"750.00",note:"Save for rent",idempotencyKey:$ik}')" -b "$CUST_COOKIE"
 assert_status 200 "$HTTP_CODE" 'Duplicate idempotencyKey replays HTTP 200'
-assert_json --arg ref "$SELF_TXN_REF" '.referenceNo == $ref' 'Replay returns original referenceNo'
+assert_json '.referenceNo == $ref' 'Replay returns original referenceNo' --arg ref "$SELF_TXN_REF"
 
 request GET "$BASE_URL/api/wallets" "" -b "$CUST_COOKIE"
 assert_status 200 "$HTTP_CODE" 'Fetch updated balances'
-assert_json --argjson m "$MAIN_WALLET_ID" --argjson s "$SAVINGS_WALLET_ID" '([.[] | select(.walletId == $m) | .balance][0] == "1250.00") and ([.[] | select(.walletId == $s) | .balance][0] == "750.00")' 'Balances updated exactly without fee deduction'
+assert_json '([.[] | select(.walletId == $m) | .balance][0] == "1250.00") and ([.[] | select(.walletId == $s) | .balance][0] == "750.00")' 'Balances updated exactly without fee deduction' --argjson m "$MAIN_WALLET_ID" --argjson s "$SAVINGS_WALLET_ID"
 
 request GET "$BASE_URL/api/wallets/$MAIN_WALLET_ID" "" -b "$CUST_COOKIE"
 assert_status 200 "$HTTP_CODE" 'Fetch Main wallet limit usage'
@@ -200,9 +200,9 @@ request GET "$BASE_URL/api/ledger/trial-balance" "" -b "$ADMIN_COOKIE"
 assert_status 200 "$HTTP_CODE" 'Admin fetches trial balance'
 assert_json '.isBalanced == true and .trialBalance == "0.00"' 'Ledger trial balance remains 0.00'
 
-printf '\n----------------------------------------\n'
+printf '\n%s\n' '----------------------------------------'
 printf 'Self-transfer integration results: %d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
-printf '----------------------------------------\n'
+printf '%s\n' '----------------------------------------'
 
 if (( FAIL_COUNT > 0 )); then
   exit 1

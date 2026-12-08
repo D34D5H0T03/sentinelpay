@@ -5,6 +5,8 @@ import {
   lookupWalletQuerySchema,
   openWalletSchema,
   renameWalletSchema,
+  selfLimitTypeParamsSchema,
+  selfWalletLimitsSchema,
   walletIdParamsSchema,
   walletStatementQuerySchema,
 } from "../../src/modules/wallets/wallets.schemas.js";
@@ -84,4 +86,25 @@ test("openWalletSchema and renameWalletSchema validate labels and strict keys", 
     openWalletSchema.safeParse({ label: "Savings", extra: true }).success,
     false,
   );
+});
+
+test("selfWalletLimitsSchema and selfLimitTypeParamsSchema validate personal cap inputs and clear semantics", () => {
+  assert.deepEqual(
+    selfWalletLimitsSchema.parse({
+      perTxn: "1000.00",
+      daily: "",
+      monthly: null,
+    }),
+    { perTxn: "1000.00", daily: null, monthly: null },
+  );
+
+  assert.equal(selfWalletLimitsSchema.safeParse({}).success, false);
+  assert.equal(selfWalletLimitsSchema.safeParse({ perTxn: "0.00" }).success, false);
+  assert.equal(selfWalletLimitsSchema.safeParse({ perTxn: "100.00", extra: true }).success, false);
+
+  assert.deepEqual(selfLimitTypeParamsSchema.parse({ id: "3", type: "DAILY" }), {
+    id: 3,
+    type: "DAILY",
+  });
+  assert.equal(selfLimitTypeParamsSchema.safeParse({ id: "3", type: "YEARLY" }).success, false);
 });

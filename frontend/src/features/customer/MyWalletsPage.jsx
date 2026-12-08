@@ -14,6 +14,7 @@ import Skeleton from '../../components/ui/Skeleton';
 import ErrorState from '../../components/ui/ErrorState';
 import { useToast } from '../../components/ui/Toast';
 import { useAsync } from '../../lib/useAsync';
+import { useAuth } from '../../auth/AuthContext';
 import * as walletsApi from '../../api/wallets';
 import * as txApi from '../../api/transactions';
 import { formatDate, formatMoney } from '../../lib/format';
@@ -21,6 +22,7 @@ import { getErrorMessage } from '../../lib/errors';
 import { isValidAmount } from '../../lib/validators';
 
 export default function MyWalletsPage() {
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const {
@@ -29,6 +31,8 @@ export default function MyWalletsPage() {
     error,
     reload,
   } = useAsync(() => walletsApi.listWallets());
+
+  const { data: globalLimits } = useAsync(() => walletsApi.getGlobalLimits());
 
   const [openModal, setOpenModal] = useState(false);
   const [label, setLabel] = useState('');
@@ -270,24 +274,51 @@ export default function MyWalletsPage() {
           </div>
 
           {/* Limits Table & Info Note */}
-          <Card title="Account limits schedule" subtitle="Applicable to all personal wallets under your account">
+          <Card
+            title="Account limits schedule"
+            subtitle="Global ceilings by verification tier — manage stricter personal caps per wallet from its statement page"
+          >
             <div className="overflow-x-auto">
               <table className="w-full text-14 text-left border-collapse">
                 <thead className="bg-surface-subtle border-b border-border text-12 font-medium text-text-muted">
                   <tr>
-                    <th className="px-4 py-2.5">Limit tier</th>
+                    <th className="px-4 py-2.5">Verification tier</th>
                     <th className="px-4 py-2.5 text-right">Max per transaction</th>
                     <th className="px-4 py-2.5 text-right">Max per day</th>
                     <th className="px-4 py-2.5 text-right">Max per month</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  <tr className="bg-surface">
-                    <td className="px-4 py-3 font-medium text-text">Standard personal wallet</td>
-                    <td className="px-4 py-3 text-right tabular-nums">৳ 25,000.00</td>
-                    <td className="px-4 py-3 text-right tabular-nums">৳ 50,000.00</td>
-                    <td className="px-4 py-3 text-right tabular-nums">৳ 2,00,000.00</td>
-                  </tr>
+                  {(['VERIFIED', 'UNVERIFIED', 'REJECTED']).map((tierKey) => {
+                    const tier = globalLimits?.[tierKey];
+                    const isCurrent = user?.kyc_status === tierKey;
+                    return (
+                      <tr
+                        key={tierKey}
+                        className={isCurrent ? 'bg-primary-subtle/40' : 'bg-surface'}
+                      >
+                        <td className="px-4 py-3 font-medium text-text">
+                          <div className="flex items-center gap-2">
+                            <StatusBadge status={tierKey} />
+                            {isCurrent && (
+                              <span className="text-11 font-medium text-primary bg-primary-subtle px-2 py-0.5 rounded-full">
+                                Your tier
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {tier ? formatMoney(tier.per_txn) : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {tier ? formatMoney(tier.daily) : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {tier ? formatMoney(tier.monthly) : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -295,7 +326,7 @@ export default function MyWalletsPage() {
             <div className="mt-4 p-3 rounded-[6px] bg-surface-subtle border border-border text-12 text-text-muted flex items-start gap-2">
               <ShieldCheck size={16} className="text-primary shrink-0 mt-0.5" />
               <span>
-                Limits are set by SentinelPay based on account verification level. To request higher limits, submit verified national identity documentation.
+                Global ceilings are configured by SentinelPay based on verification status. To set lower personal caps for any individual wallet, open <span className="font-medium text-text">View statement</span> on that wallet card.
               </span>
             </div>
           </Card>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { Sliders } from 'lucide-react';
 import { useAsync } from '../../lib/useAsync';
 import { useAuth } from '../../auth/AuthContext';
 import * as walletsApi from '../../api/wallets';
@@ -11,17 +12,31 @@ import DataTable from '../../components/ui/DataTable';
 import FilterBar from '../../components/ui/FilterBar';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
+import Modal from '../../components/ui/Modal';
 import Skeleton from '../../components/ui/Skeleton';
 import ErrorState from '../../components/ui/ErrorState';
+import { useToast } from '../../components/ui/Toast';
 import { formatDate, formatMoney } from '../../lib/format';
-import { toPaisa } from '../../lib/money';
+import { toPaisa, compareMoney } from '../../lib/money';
+import { getErrorMessage } from '../../lib/errors';
+import { isValidAmount } from '../../lib/validators';
 
 export default function WalletStatementPage() {
   const { id } = useParams();
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [page, setPage] = useState(1);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+
+  // Personal self-limits modal state
+  const [selfModalOpen, setSelfModalOpen] = useState(false);
+  const [selfPerTxn, setSelfPerTxn] = useState('');
+  const [selfDaily, setSelfDaily] = useState('');
+  const [selfMonthly, setSelfMonthly] = useState('');
+  const [savingSelf, setSavingSelf] = useState(false);
+  const [clearingType, setClearingType] = useState(null);
+  const [selfError, setSelfError] = useState('');
 
   const {
     data: wallet,
@@ -71,18 +86,122 @@ export default function WalletStatementPage() {
   }
 
   const limits = wallet?.limits;
-  const dailyMaxPaisa = limits ? toPaisa(limits.daily.max) : 0;
-  const monthlyMaxPaisa = limits ? toPaisa(limits.monthly.max) : 0;
+  const perTxnBand = limits?.per_txn ?? null;
+  const dailyBand = limits?.daily ?? null;
+  const monthlyBand = limits?.monthly ?? null;
+  const hasAnyLimit = Boolean(perTxnBand || dailyBand || monthlyBand);
+
+  const dailyMaxPaisa = dailyBand ? toPaisa(dailyBand.max) : 0;
+  const monthlyMaxPaisa = monthlyBand ? toPaisa(monthlyBand.max) : 0;
   const dailyPct =
-    dailyMaxPaisa > 0
-      ? Math.min(100, Math.round((toPaisa(limits.daily.used) / dailyMaxPaisa) * 100))
+    dailyMaxPaisa > 0 && dailyBand
+      ? Math.min(100, Math.round((toPaisa(dailyBand.used) / dailyMaxPaisa) * 100))
       : 0;
   const monthlyPct =
-    monthlyMaxPaisa > 0
-      ? Math.min(100, Math.round((toPaisa(limits.monthly.used) / monthlyMaxPaisa) * 100))
+    monthlyMaxPaisa > 0 && monthlyBand
+      ? Math.min(100, Math.round((toPaisa(monthlyBand.used) / monthlyMaxPaisa) * 100))
       : 0;
 
   const userRoles = user?.roles || [];
+  const canEditSelfLimits =
+    userRoles.includes('CUSTOMER') &&
+    wallet?.wallet_type === 'PERSONAL' &&
+    wallet?.status !== 'CLOSED' &&
+    hasAnyLimit;
+
+  const handleOpenSelfModal = () => {
+    setSelfPerTxn(perTxnBand?.self_max || '');
+    setSelfDaily(dailyBand?.self_max || '');
+    setSelfMonthly(monthlyBand?.self_max || '');
+    setSelfError('');
+    setSelfModalOpen(true);
+  };
+
+  const handleSaveSelfLimits = async (e) => {
+    e.preventDefault();
+    if (savingSelf || !wallet) return;
+
+    const cleanPerTxn = selfPerTxn.trim();
+    const cleanDaily = selfDaily.trim();
+    const cleanMonthly = selfMonthly.trim();
+
+    const entries = [
+      { key: 'per_txn', label: 'Per-transaction', value: cleanPerTxn, band: perTxnBand },
+      { key: 'daily', label: 'Daily', value: cleanDaily, band: dailyBand },
+      { key: 'monthly', label: 'Monthly', value: cleanMonthly, band: monthlyBand },
+    ];
+
+    const effective = {};
+    for (const item of entries) {
+      if (!item.band) continue;
+      if (item.value === '') {
+        effective[item.key] = item.band.ceiling_max ?? item.band.max;
+        continue;
+      }
+      if (!isValidAmount(item.value)) {
+        setSelfError(`${item.label} personal cap must be a valid amount greater than zero.`);
+        return;
+      }
+      const ceiling = item.band.ceiling_max ?? item.band.max;
+      if (compareMoney(item.value, ceiling) > 0) {
+        setSelfError(`${item.label} personal cap cannot exceed ceiling (${formatMoney(ceiling)}).`);
+        return;
+      }
+      effective[item.key] = item.value;
+    }
+
+    if (
+      effective.per_txn &&
+      effective.daily &&
+      compareMoney(effective.per_txn, effective.daily) > 0
+    ) {
+      setSelfError('Effective per-transaction limit cannot exceed daily limit.');
+      return;
+    }
+    if (
+      effective.daily &&
+      effective.monthly &&
+      compareMoney(effective.daily, effective.monthly) > 0
+    ) {
+      setSelfError('Effective daily limit cannot exceed monthly limit.');
+      return;
+    }
+
+    setSavingSelf(true);
+    setSelfError('');
+    try {
+      await walletsApi.updateSelfLimits(wallet.wallet_id, {
+        per_txn: cleanPerTxn === '' ? null : cleanPerTxn,
+        daily: cleanDaily === '' ? null : cleanDaily,
+        monthly: cleanMonthly === '' ? null : cleanMonthly,
+      });
+      showToast('Personal wallet limits updated.', 'success');
+      setSelfModalOpen(false);
+      await reloadWallet();
+    } catch (err) {
+      setSelfError(getErrorMessage(err));
+    } finally {
+      setSavingSelf(false);
+    }
+  };
+
+  const handleClearSingleSelfLimit = async (limitType) => {
+    if (!wallet || clearingType) return;
+    setClearingType(limitType);
+    setSelfError('');
+    try {
+      await walletsApi.clearSelfLimit(wallet.wallet_id, limitType);
+      if (limitType === 'PER_TXN') setSelfPerTxn('');
+      if (limitType === 'DAILY') setSelfDaily('');
+      if (limitType === 'MONTHLY') setSelfMonthly('');
+      showToast(`Cleared personal ${limitType.toLowerCase().replace('_', '-')} cap.`, 'success');
+      await reloadWallet();
+    } catch (err) {
+      setSelfError(getErrorMessage(err));
+    } finally {
+      setClearingType(null);
+    }
+  };
   const backTarget = userRoles.includes('CUSTOMER')
     ? { to: '/dashboard', label: 'Back to Overview' }
     : userRoles.includes('ADMIN')
@@ -173,45 +292,114 @@ export default function WalletStatementPage() {
         </Card>
 
         {/* Limits Summary Card with simple thin bars */}
-        <Card title="Wallet limits" subtitle="Limits set by verification tier" className="lg:col-span-2">
-          {limits && (
+        <Card
+          title="Wallet limits"
+          subtitle="Effective limits (least of tier ceiling / admin override and your personal cap)"
+          className="lg:col-span-2"
+          action={
+            canEditSelfLimits ? (
+              <Button variant="secondary" size="sm" onClick={handleOpenSelfModal}>
+                <Sliders size={14} className="mr-1.5" />
+                Personal limits
+              </Button>
+            ) : null
+          }
+        >
+          {!hasAnyLimit ? (
+            <p className="text-13 text-text-muted">
+              No personal transaction spending caps apply to this wallet.
+            </p>
+          ) : (
             <div className="space-y-3.5">
               {/* Per transaction */}
-              <div>
-                <div className="flex items-center justify-between text-12 mb-1">
-                  <span className="font-medium text-text">Per-transaction limit</span>
-                  <span className="text-text-muted tabular-nums">Max {formatMoney(limits.per_txn.max)}</span>
+              {perTxnBand && (
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-12 mb-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-text">Per-transaction limit</span>
+                      {perTxnBand.self_max && (
+                        <span className="text-11 bg-primary-subtle text-primary px-1.5 py-0.5 rounded">
+                          Personal cap
+                        </span>
+                      )}
+                      {perTxnBand.admin_max && (
+                        <span className="text-11 bg-surface-subtle text-text-muted border border-border px-1.5 py-0.5 rounded">
+                          Admin override
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-text-muted tabular-nums">
+                      Max {formatMoney(perTxnBand.max)}
+                      {perTxnBand.self_max && perTxnBand.ceiling_max
+                        ? ` (Ceiling ${formatMoney(perTxnBand.ceiling_max)})`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-neutral-bg rounded-full overflow-hidden">
+                    <div className="h-full bg-primary" style={{ width: '100%' }} />
+                  </div>
                 </div>
-                <div className="w-full h-1.5 bg-neutral-bg rounded-full overflow-hidden">
-                  <div className="h-full bg-primary" style={{ width: '100%' }} />
-                </div>
-              </div>
+              )}
 
               {/* Daily limit */}
-              <div>
-                <div className="flex items-center justify-between text-12 mb-1">
-                  <span className="font-medium text-text">Daily limit</span>
-                  <span className="text-text-muted tabular-nums">
-                    Used {formatMoney(limits.daily.used)} of {formatMoney(limits.daily.max)} ({formatMoney(limits.daily.remaining)} remaining)
-                  </span>
+              {dailyBand && (
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-12 mb-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-text">Daily limit</span>
+                      {dailyBand.self_max && (
+                        <span className="text-11 bg-primary-subtle text-primary px-1.5 py-0.5 rounded">
+                          Personal cap
+                        </span>
+                      )}
+                      {dailyBand.admin_max && (
+                        <span className="text-11 bg-surface-subtle text-text-muted border border-border px-1.5 py-0.5 rounded">
+                          Admin override
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-text-muted tabular-nums">
+                      Used {formatMoney(dailyBand.used)} of {formatMoney(dailyBand.max)} ({formatMoney(dailyBand.remaining)} remaining
+                      {dailyBand.self_max && dailyBand.ceiling_max
+                        ? ` · Ceiling ${formatMoney(dailyBand.ceiling_max)}`
+                        : ''})
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-neutral-bg rounded-full overflow-hidden">
+                    <div className="h-full bg-primary transition-all duration-150" style={{ width: `${dailyPct}%` }} />
+                  </div>
                 </div>
-                <div className="w-full h-1.5 bg-neutral-bg rounded-full overflow-hidden">
-                  <div className="h-full bg-primary transition-all duration-150" style={{ width: `${dailyPct}%` }} />
-                </div>
-              </div>
+              )}
 
               {/* Monthly limit */}
-              <div>
-                <div className="flex items-center justify-between text-12 mb-1">
-                  <span className="font-medium text-text">Monthly limit</span>
-                  <span className="text-text-muted tabular-nums">
-                    Used {formatMoney(limits.monthly.used)} of {formatMoney(limits.monthly.max)} ({formatMoney(limits.monthly.remaining)} remaining)
-                  </span>
+              {monthlyBand && (
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-12 mb-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-text">Monthly limit</span>
+                      {monthlyBand.self_max && (
+                        <span className="text-11 bg-primary-subtle text-primary px-1.5 py-0.5 rounded">
+                          Personal cap
+                        </span>
+                      )}
+                      {monthlyBand.admin_max && (
+                        <span className="text-11 bg-surface-subtle text-text-muted border border-border px-1.5 py-0.5 rounded">
+                          Admin override
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-text-muted tabular-nums">
+                      Used {formatMoney(monthlyBand.used)} of {formatMoney(monthlyBand.max)} ({formatMoney(monthlyBand.remaining)} remaining
+                      {monthlyBand.self_max && monthlyBand.ceiling_max
+                        ? ` · Ceiling ${formatMoney(monthlyBand.ceiling_max)}`
+                        : ''})
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-neutral-bg rounded-full overflow-hidden">
+                    <div className="h-full bg-primary transition-all duration-150" style={{ width: `${monthlyPct}%` }} />
+                  </div>
                 </div>
-                <div className="w-full h-1.5 bg-neutral-bg rounded-full overflow-hidden">
-                  <div className="h-full bg-primary transition-all duration-150" style={{ width: `${monthlyPct}%` }} />
-                </div>
-              </div>
+              )}
             </div>
           )}
         </Card>
@@ -270,6 +458,105 @@ export default function WalletStatementPage() {
           emptyMessage="No statement entries found for the selected period."
         />
       )}
+
+      {/* Personal Self-Limits Modal */}
+      <Modal
+        isOpen={selfModalOpen}
+        onClose={() => setSelfModalOpen(false)}
+        title={`Personal limits: ${wallet?.label || wallet?.wallet_no}`}
+      >
+        <form onSubmit={handleSaveSelfLimits} className="space-y-4">
+          <p className="text-13 text-text-muted">
+            Set stricter personal spending limits below your account or admin ceiling. Leave a field blank to inherit the ceiling.
+          </p>
+
+          {[
+            {
+              key: 'PER_TXN',
+              label: 'Per-transaction cap (BDT)',
+              value: selfPerTxn,
+              setValue: setSelfPerTxn,
+              band: perTxnBand,
+            },
+            {
+              key: 'DAILY',
+              label: 'Daily cap (BDT)',
+              value: selfDaily,
+              setValue: setSelfDaily,
+              band: dailyBand,
+            },
+            {
+              key: 'MONTHLY',
+              label: 'Monthly cap (BDT)',
+              value: selfMonthly,
+              setValue: setSelfMonthly,
+              band: monthlyBand,
+            },
+          ].map((field) => {
+            if (!field.band) return null;
+            const ceiling = field.band.ceiling_max ?? field.band.max;
+            return (
+              <div key={field.key} className="space-y-1">
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <Input
+                      label={field.label}
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      max={ceiling}
+                      placeholder={`No personal cap (ceiling ${ceiling})`}
+                      value={field.value}
+                      onChange={(e) => field.setValue(e.target.value)}
+                    />
+                  </div>
+                  {field.band.self_max && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={clearingType === field.key}
+                      onClick={() => handleClearSingleSelfLimit(field.key)}
+                    >
+                      Reset
+                    </Button>
+                  )}
+                </div>
+                <p className="text-11 text-text-muted tabular-nums">
+                  Ceiling: {formatMoney(ceiling)}
+                  {field.band.self_max
+                    ? ` · Active personal cap: ${formatMoney(field.band.self_max)}`
+                    : ''}
+                </p>
+              </div>
+            );
+          })}
+
+          {selfError && (
+            <div className="p-3 rounded-[6px] bg-danger-bg border border-danger-border text-13 text-danger">
+              {selfError}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setSelfModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={savingSelf}
+              loadingText="Saving..."
+            >
+              Save personal limits
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

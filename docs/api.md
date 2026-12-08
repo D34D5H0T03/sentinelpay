@@ -112,10 +112,13 @@ Backend errors always serialize as:
 | Method & Path | Access | Query / Body | Backend Response -> Frontend Adapted Shape |
 |---|---|---|---|
 | `GET /api/wallets` | `CUSTOMER` | — | **Array** of `{ walletId, holderId, walletNo, label, status, walletType, openedAt, closedAt, balance }` -> UI `snake_case` keys |
-| `POST /api/wallets` | `CUSTOMER` | `{ label }` (1–50 chars) | `201` created wallet summary (`W` + 8 digits, `"0.00"` balance, 3 default limits) |
+| `POST /api/wallets` | `CUSTOMER` | `{ label }` (1–50 chars) | `201` created wallet summary (`W` + 8 digits, `"0.00"` balance; inherits global KYC-tier limits) |
 | `PATCH /api/wallets/:id` | `CUSTOMER` | `{ label }` (1–50 chars; non-`CLOSED`) | `200` updated wallet summary (`422 SOURCE_WALLET_NOT_ACTIVE` if `CLOSED`) |
+| `GET /api/wallets/global-limits` | Authenticated | — | `200 { UNVERIFIED, VERIFIED, REJECTED }` -> `{ [tier]: { per_txn, daily, monthly, updated_at } }` |
 | `GET /api/wallets/lookup` | Authenticated | `?walletNo=` (`^[A-Za-z0-9-]{5,30}$`) | `200 { walletId, walletNo, status, walletType, maskedName }` -> UI `{ wallet_id, wallet_no, status, wallet_type, masked_name }` |
-| `GET /api/wallets/:id` | `CUSTOMER` (own), `ADMIN`, `AUDITOR` | — | `200` wallet + `limits: { perTxn: { max, remaining }, daily: { max, used, remaining }, monthly: { max, used, remaining } }`, `holder: { fullName, phone, kycStatus }` -> UI `limits: { per_txn, daily, monthly }`, `holder: { name, phone, kyc_status }` |
+| `GET /api/wallets/:id` | `CUSTOMER` (own), `ADMIN`, `AUDITOR` | — | `200` wallet + `limits: { perTxn, daily, monthly }` (`null` on `AGENT_FLOAT` unless overridden; each band includes `max`, `remaining`, `used?`, `globalMax`, `adminMax`, `selfMax`, `ceilingMax`), `holder: { fullName, phone, kycStatus }` -> UI `limits: { per_txn, daily, monthly }`, `holder: { name, phone, kyc_status }` |
+| `PUT /api/wallets/:id/self-limits` | `CUSTOMER` (own non-`CLOSED` `PERSONAL`) | `{ perTxn?, daily?, monthly? }` (money > 0 or `null`/empty to clear; must be `<= ceiling` and `perTxn <= daily <= monthly`) | `200` updated wallet detail (`getWallet`) |
+| `DELETE /api/wallets/:id/self-limits/:type` | `CUSTOMER` (own non-`CLOSED` `PERSONAL`) | `type` in `PER_TXN \| DAILY \| MONTHLY` | `200` clears personal cap for `:type` and returns updated wallet detail |
 | `GET /api/wallets/:id/statement` | `CUSTOMER` (own), `ADMIN`, `AUDITOR` | `?from=&to=&page=&pageSize=` (`from <= to`) | Paginated items: `{ entryId, transactionId, postedAt, referenceNo, txnType, description, side, amount, debit, credit, counterparty, runningBalance }` -> UI `snake_case` statement rows |
 
 ---
@@ -195,6 +198,8 @@ Backend errors always serialize as:
 | `POST /api/admin/wallets/:id/limits` | `ADMIN` | `{ limitType, maxAmount, effectiveFrom, effectiveTo? }` | `201` adapted limit (`409` on overlap) |
 | `PATCH /api/admin/wallets/:id/limits` | `ADMIN` | `{ limitType, effectiveFrom, effectiveTo? }` | `200` adapted limit |
 | `DELETE /api/admin/wallets/:id/limits/:type/:from` | `ADMIN` | — | `200` deletes unstarted future limit (`effectiveFrom > CURDATE()`; `409` otherwise) |
+| `GET /api/admin/global-limits` | `ADMIN` | — | `200 { UNVERIFIED, VERIFIED, REJECTED }` -> `{ [tier]: { per_txn, daily, monthly, updated_at } }` |
+| `PUT /api/admin/global-limits/:kycStatus` | `ADMIN` | `{ perTxn, daily, monthly }` (`kycStatus` in `UNVERIFIED \| VERIFIED \| REJECTED`; `0 < perTxn <= daily <= monthly`) | `200 { kycStatus, perTxn, daily, monthly, updatedAt }` (`UPDATE_GLOBAL_WALLET_LIMITS` audit log) |
 | `GET /api/admin/fee-rules` | `ADMIN` | — | **Array** of `adaptFeeRule` |
 | `POST /api/admin/fee-rules` | `ADMIN` | `{ typeCode, minAmount, maxAmount, feeFlat, feePercent, effectiveFrom, effectiveTo? }` (`typeCode` excludes `SELF_TRANSFER` and `REVERSAL`) | `201` adapted fee rule (`409` on bracket/date overlap) |
 | `PATCH /api/admin/fee-rules/:id` | `ADMIN` | Same optional fields | `200` adapted fee rule |
@@ -232,6 +237,6 @@ Backend errors always serialize as:
 ## 6. Integration Reconciliation Summary
 
 All discrepancies previously listed in the pre-integration reconciliation matrix have been resolved:
-1. **Path & Method Alignment:** `src/api/*.js` targets exact Express paths (`POST /wallets`, `PATCH /beneficiaries/:id`, `GET /transactions/quote`, `GET /agent/customers/lookup`, `GET /agent/transactions`, `POST /fraud/run`, `PATCH /admin/users/:id`, `PUT /admin/users/:id/roles`, `POST /admin/users`, `PATCH /admin/holders/:id/kyc`, `PATCH /admin/wallets/:id/limits`, `DELETE /admin/wallets/:id/limits/:type/:from`, `PATCH /admin/fee-rules/:id`, `/risk-rules*`, `/ledger/*`, `/audit-logs`, `/reports/*`).
+1. **Path & Method Alignment:** `src/api/*.js` targets exact Express paths (`POST /wallets`, `GET /wallets/global-limits`, `PUT /wallets/:id/self-limits`, `DELETE /wallets/:id/self-limits/:type`, `PATCH /beneficiaries/:id`, `GET /transactions/quote`, `GET /agent/customers/lookup`, `GET /agent/transactions`, `POST /fraud/run`, `PATCH /admin/users/:id`, `PUT /admin/users/:id/roles`, `POST /admin/users`, `PATCH /admin/holders/:id/kyc`, `GET /admin/global-limits`, `PUT /admin/global-limits/:kycStatus`, `PATCH /admin/wallets/:id/limits`, `DELETE /admin/wallets/:id/limits/:type/:from`, `PATCH /admin/fee-rules/:id`, `/risk-rules*`, `/ledger/*`, `/audit-logs`, `/reports/*`).
 2. **DTO Translation & Validation:** Live adapters handle `camelCase` <-> `snake_case`, send `holder_id` for KYC/agent edits, pass `idempotencyKey` on float loads, unpack `VALIDATION_ERROR` details via `getErrorMessage`, and align client bounds (`password` UTF-8 bytes, Dhaka `dateOfBirth`, `W...` wallet numbers, `from <= to`, 366-day report spans).
 3. **Previously Stubbed / Unwired Flows:** `ProfilePage.jsx` (`PATCH /me` + `PATCH /me/password`), `CashOutPage.jsx` (`GET /transactions/quote`), `CaseDetailPage.jsx` (live analyst list from `/fraud/stats` + `INVESTIGATING` transition), `MyWalletsPage.jsx` (wallet rename), `AgentsListPage.jsx` (edit agent), `WalletsListPage.jsx` (limit dates + delete future limits), `HoldersKycPage.jsx`, and `ReportsPage.jsx` are all wired to live backend endpoints.

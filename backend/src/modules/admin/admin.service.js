@@ -28,10 +28,12 @@ import {
   deleteFutureWalletLimit as deleteFutureWalletLimitInWallets,
   endWalletLimit as endWalletLimitInWallets,
   findWalletByNo,
+  getGlobalLimitSchedule,
   listAllWallets,
   listWalletLimitsForAdmin,
   openAgentFloatWallet,
   setWalletStatus as setWalletStatusInWallets,
+  updateGlobalLimitTier,
 } from "../wallets/wallets.service.js";
 import {
   findAgentByHolderId,
@@ -129,6 +131,37 @@ export async function updateAdminWalletStatus(user, walletId, { status }) {
 // List all limits configured for one wallet.
 export async function getAdminWalletLimits(walletId) {
   return listWalletLimitsForAdmin(walletId);
+}
+
+// Return global KYC-tier default limits across UNVERIFIED, VERIFIED, and REJECTED tiers.
+export async function getAdminGlobalLimits() {
+  return getGlobalLimitSchedule();
+}
+
+// Update global PER_TXN, DAILY, and MONTHLY limits for a KYC tier inside an audited transaction.
+export async function updateAdminGlobalLimits(user, kycStatus, payload) {
+  return withTransaction(async (conn) => {
+    const { previous, updated } = await updateGlobalLimitTier(
+      kycStatus,
+      payload,
+      user.id,
+      conn,
+    );
+
+    await recordAudit(conn, {
+      actorUserId: user.id,
+      action: "UPDATE_GLOBAL_WALLET_LIMITS",
+      entityType: "GLOBAL_WALLET_LIMITS",
+      entityId: kycStatus === "UNVERIFIED" ? 1 : kycStatus === "VERIFIED" ? 2 : 3,
+      oldValues: { kycStatus, ...previous },
+      newValues: { kycStatus, ...updated },
+    });
+
+    return {
+      kycStatus,
+      ...updated,
+    };
+  });
 }
 
 // Add a new wallet limit (rejecting overlapping date ranges) and record an audit entry.

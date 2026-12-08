@@ -99,13 +99,6 @@ export async function register(payload) {
       allow_negative: false,
     });
 
-    // Default limits
-    db.walletLimits.push(
-      { wallet_id: newWalletId, limit_type: 'PER_TXN', max_amount: '25000.00', effective_from: now.slice(0, 10), effective_to: null },
-      { wallet_id: newWalletId, limit_type: 'DAILY', max_amount: '50000.00', effective_from: now.slice(0, 10), effective_to: null },
-      { wallet_id: newWalletId, limit_type: 'MONTHLY', max_amount: '200000.00', effective_from: now.slice(0, 10), effective_to: null }
-    );
-
     return newUser;
   }
   return request('POST', '/auth/register', {

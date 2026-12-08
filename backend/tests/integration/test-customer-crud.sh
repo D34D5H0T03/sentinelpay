@@ -154,9 +154,9 @@ assert_json '.label == "Emergency Savings" and .balance == "0.00" and .walletTyp
 EXTRA_WALLET_ID="$(jq -r '.walletId' "$BODY_FILE")"
 
 request GET "$BASE_URL/api/wallets/$EXTRA_WALLET_ID" '' -b "$CUST_A_COOKIE"
-assert_status 200 "$HTTP_CODE" 'Newly opened wallet has detail and default limits'
-assert_json '.limits.perTxn.max == "25000.00" and .limits.daily.max == "50000.00" and .limits.monthly.max == "200000.00"' \
-  'Default PER_TXN, DAILY, and MONTHLY limits applied'
+assert_status 200 "$HTTP_CODE" 'Newly opened wallet has detail and default UNVERIFIED tier limits'
+assert_json '.limits.perTxn.max == "5000.00" and .limits.daily.max == "10000.00" and .limits.monthly.max == "30000.00"' \
+  'Default UNVERIFIED PER_TXN, DAILY, and MONTHLY global limits applied'
 
 request GET "$BASE_URL/api/wallets" '' -b "$CUST_A_COOKIE"
 assert_json 'length == 2' 'Customer A now lists 2 wallets'

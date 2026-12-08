@@ -31,6 +31,18 @@ INSERT INTO ledger_accounts (account_kind, system_code, name, allow_negative) VA
   ('SYSTEM', 'SETTLEMENT',  'Settlement (source of agent float)', 1),
   ('SYSTEM', 'FEE_REVENUE', 'Fee revenue', 1);
 
+-- Global default wallet limits per customer KYC tier (REJECTED matches UNVERIFIED by default)
+INSERT INTO global_wallet_limits (kyc_status, limit_type, max_amount) VALUES
+  ('UNVERIFIED', 'PER_TXN',  5000.00),
+  ('UNVERIFIED', 'DAILY',   10000.00),
+  ('UNVERIFIED', 'MONTHLY', 30000.00),
+  ('VERIFIED',   'PER_TXN', 25000.00),
+  ('VERIFIED',   'DAILY',   50000.00),
+  ('VERIFIED',   'MONTHLY',200000.00),
+  ('REJECTED',   'PER_TXN',  5000.00),
+  ('REJECTED',   'DAILY',   10000.00),
+  ('REJECTED',   'MONTHLY', 30000.00);
+
 -- Illustrative fee schedule (change to taste)
 INSERT INTO fee_rules (type_id, min_amount, max_amount, fee_flat, fee_percent, effective_from)
 SELECT type_id, 1.00, 25000.00, 5.00, 0.00000, '2026-01-01' FROM transaction_types WHERE code = 'SEND_MONEY';

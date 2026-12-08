@@ -82,6 +82,7 @@ export default function AuditLogPage() {
           <option value="CREATE_AGENT">CREATE_AGENT</option>
           <option value="UPDATE_AGENT_PROFILE">UPDATE_AGENT_PROFILE</option>
           <option value="UPDATE_WALLET_STATUS">UPDATE_WALLET_STATUS</option>
+          <option value="UPDATE_GLOBAL_WALLET_LIMITS">UPDATE_GLOBAL_WALLET_LIMITS</option>
           <option value="ADD_WALLET_LIMIT">ADD_WALLET_LIMIT</option>
           <option value="END_WALLET_LIMIT">END_WALLET_LIMIT</option>
           <option value="DELETE_WALLET_LIMIT">DELETE_WALLET_LIMIT</option>
@@ -114,6 +115,7 @@ export default function AuditLogPage() {
           <option value="AGENT">AGENT</option>
           <option value="WALLET">WALLET</option>
           <option value="WALLET_LIMIT">WALLET_LIMIT</option>
+          <option value="GLOBAL_WALLET_LIMITS">GLOBAL_WALLET_LIMITS</option>
           <option value="TRANSACTION">TRANSACTION</option>
           <option value="RISK_ALERT">RISK_ALERT</option>
           <option value="FRAUD_CASE">FRAUD_CASE</option>

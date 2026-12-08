@@ -36,6 +36,52 @@ export async function listWallets() {
   return Array.isArray(rows) ? rows.map(adaptWalletSummary) : [];
 }
 
+function adaptLimitBand(band, includeUsed = true) {
+  if (!band) return null;
+  const adapted = {
+    max: band.max,
+    remaining: band.remaining,
+    global_max: band.globalMax ?? null,
+    admin_max: band.adminMax ?? null,
+    self_max: band.selfMax ?? null,
+    ceiling_max: band.ceilingMax ?? band.max,
+  };
+  if (includeUsed) {
+    adapted.used = band.used ?? '0.00';
+  }
+  return adapted;
+}
+
+function adaptWalletDetail(w) {
+  if (!w) return w;
+  return {
+    ...adaptWalletSummary(w),
+    user_id: w.userId,
+    limits: {
+      per_txn: adaptLimitBand(w.limits?.perTxn, false),
+      daily: adaptLimitBand(w.limits?.daily, true),
+      monthly: adaptLimitBand(w.limits?.monthly, true),
+    },
+    holder: w.holder
+      ? {
+          name: w.holder.fullName ?? w.holder.name,
+          phone: w.holder.phone,
+          kyc_status: w.holder.kycStatus,
+        }
+      : null,
+  };
+}
+
+function adaptGlobalLimitTier(tier) {
+  if (!tier) return null;
+  return {
+    per_txn: tier.perTxn,
+    daily: tier.daily,
+    monthly: tier.monthly,
+    updated_at: tier.updatedAt ?? null,
+  };
+}
+
 export async function getWallet(id) {
   if (USE_MOCK) {
     await delay();
@@ -58,22 +104,49 @@ export async function getWallet(id) {
     };
   }
   const w = await request('GET', `/wallets/${id}`);
+  return adaptWalletDetail(w);
+}
+
+export async function getGlobalLimits() {
+  if (USE_MOCK) {
+    await delay();
+    return db.getGlobalLimits();
+  }
+  const data = await request('GET', '/wallets/global-limits');
   return {
-    ...adaptWalletSummary(w),
-    user_id: w.userId,
-    limits: {
-      per_txn: w.limits?.perTxn || { max: '0.00', remaining: '0.00' },
-      daily: w.limits?.daily || { max: '0.00', used: '0.00', remaining: '0.00' },
-      monthly: w.limits?.monthly || { max: '0.00', used: '0.00', remaining: '0.00' },
-    },
-    holder: w.holder
-      ? {
-          name: w.holder.fullName ?? w.holder.name,
-          phone: w.holder.phone,
-          kyc_status: w.holder.kycStatus,
-        }
-      : null,
+    UNVERIFIED: adaptGlobalLimitTier(data?.UNVERIFIED),
+    VERIFIED: adaptGlobalLimitTier(data?.VERIFIED),
+    REJECTED: adaptGlobalLimitTier(data?.REJECTED),
   };
+}
+
+export async function updateSelfLimits(walletId, payload = {}) {
+  if (USE_MOCK) {
+    await delay();
+    db.updateSelfLimits(Number(walletId), {
+      per_txn: payload.per_txn !== undefined ? payload.per_txn : payload.perTxn,
+      daily: payload.daily,
+      monthly: payload.monthly,
+    });
+    return getWallet(walletId);
+  }
+  const body = {};
+  const perTxn = payload.per_txn !== undefined ? payload.per_txn : payload.perTxn;
+  if (perTxn !== undefined) body.perTxn = perTxn;
+  if (payload.daily !== undefined) body.daily = payload.daily;
+  if (payload.monthly !== undefined) body.monthly = payload.monthly;
+  const w = await request('PUT', `/wallets/${walletId}/self-limits`, body);
+  return adaptWalletDetail(w);
+}
+
+export async function clearSelfLimit(walletId, limitType) {
+  if (USE_MOCK) {
+    await delay();
+    db.clearSelfLimit(Number(walletId), limitType);
+    return getWallet(walletId);
+  }
+  const w = await request('DELETE', `/wallets/${walletId}/self-limits/${encodeURIComponent(limitType)}`);
+  return adaptWalletDetail(w);
 }
 
 export async function getStatement(id, filters = {}) {
@@ -169,13 +242,6 @@ export async function openWallet({ label }) {
       name: `Customer Wallet ${walletNo} (${label || 'Secondary'})`,
       allow_negative: false,
     });
-
-    // Default limits
-    db.walletLimits.push(
-      { wallet_id: newWalletId, limit_type: 'PER_TXN', max_amount: '25000.00', effective_from: now.slice(0, 10), effective_to: null },
-      { wallet_id: newWalletId, limit_type: 'DAILY', max_amount: '50000.00', effective_from: now.slice(0, 10), effective_to: null },
-      { wallet_id: newWalletId, limit_type: 'MONTHLY', max_amount: '200000.00', effective_from: now.slice(0, 10), effective_to: null }
-    );
 
     return {
       ...newWallet,

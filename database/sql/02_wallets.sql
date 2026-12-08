@@ -4,7 +4,7 @@
 -- Wallet types, wallets, per-wallet limits (weak entity) and saved beneficiaries.
 -- A holder can own several wallets; each wallet gets its own ledger account
 -- automatically (trigger in 07_triggers.sql).
--- Tables: wallet_types, wallets, wallet_limits, beneficiaries.
+-- Tables: wallet_types, wallets, global_wallet_limits, wallet_limits, wallet_self_limits, beneficiaries.
 --
 -- Depends on: 01_identity.sql
 -- Run order:  see database/README.md
@@ -38,7 +38,19 @@ CREATE TABLE wallets (
   CONSTRAINT chk_wallets_closed CHECK (closed_at IS NULL OR closed_at >= opened_at)
 ) ENGINE=InnoDB;
 
--- Weak entity: identified by wallet + limit type + start date
+-- Global default limits per customer KYC tier (PER_TXN, DAILY, MONTHLY)
+CREATE TABLE global_wallet_limits (
+  kyc_status         ENUM('UNVERIFIED','VERIFIED','REJECTED') NOT NULL,
+  limit_type         ENUM('PER_TXN','DAILY','MONTHLY') NOT NULL,
+  max_amount         DECIMAL(15,2) NOT NULL,
+  updated_by_user_id INT UNSIGNED  NULL,
+  updated_at         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (kyc_status, limit_type),
+  CONSTRAINT fk_global_limits_actor  FOREIGN KEY (updated_by_user_id) REFERENCES app_users (user_id),
+  CONSTRAINT chk_global_limits_amt   CHECK (max_amount > 0)
+) ENGINE=InnoDB;
+
+-- Weak entity: admin per-wallet scheduled overrides
 CREATE TABLE wallet_limits (
   wallet_id       INT UNSIGNED NOT NULL,
   limit_type      ENUM('PER_TXN','DAILY','MONTHLY') NOT NULL,
@@ -49,6 +61,17 @@ CREATE TABLE wallet_limits (
   CONSTRAINT fk_limits_wallet FOREIGN KEY (wallet_id) REFERENCES wallets (wallet_id),
   CONSTRAINT chk_limits_amount CHECK (max_amount > 0),
   CONSTRAINT chk_limits_dates  CHECK (effective_to IS NULL OR effective_to > effective_from)
+) ENGINE=InnoDB;
+
+-- Weak entity: customer-defined self-limits (enforced <= global/admin ceiling at runtime)
+CREATE TABLE wallet_self_limits (
+  wallet_id   INT UNSIGNED NOT NULL,
+  limit_type  ENUM('PER_TXN','DAILY','MONTHLY') NOT NULL,
+  max_amount  DECIMAL(15,2) NOT NULL,
+  updated_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (wallet_id, limit_type),
+  CONSTRAINT fk_self_limits_wallet  FOREIGN KEY (wallet_id) REFERENCES wallets (wallet_id),
+  CONSTRAINT chk_self_limits_amount CHECK (max_amount > 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE beneficiaries (

@@ -51,14 +51,7 @@ SELECT h.holder_id, wt.wallet_type_id, 'AG-DHK-001', 'Float'
   JOIN wallet_types wt ON wt.code = 'AGENT_FLOAT'
  WHERE u.phone = '01733333333';
 
--- Limits for the customer wallets
-INSERT INTO wallet_limits (wallet_id, limit_type, effective_from, max_amount)
-SELECT w.wallet_id, l.limit_type, '2026-01-01', l.max_amount
-  FROM wallets w
-  JOIN (SELECT 'PER_TXN' AS limit_type, 25000.00 AS max_amount
-        UNION ALL SELECT 'DAILY', 50000.00
-        UNION ALL SELECT 'MONTHLY', 200000.00) l
- WHERE w.wallet_no IN ('01711111111', '01722222222');
+-- Customer wallets inherit global KYC-tier limits dynamically from global_wallet_limits.
 
 -- Money flow: settlement -> agent float -> customer 1 -> customer 2
 SET @admin = (SELECT user_id FROM app_users WHERE phone = '01700000000');

@@ -166,16 +166,32 @@ assert_json '.error.code == "CONFLICT"' 'Closed wallet transition returns CONFLI
 
 printf '\n[3] Wallet limits CRUD, overlap rejection, ending, and future-only deletion\n'
 request GET "$BASE_URL/api/admin/wallets/$WALLET_ID/limits" '' -b "$ADMIN_COOKIE"
-assert_status 200 "$HTTP_CODE" 'Admin lists wallet limits'
-assert_json 'length == 3' 'Wallet has 3 initial default limits'
+assert_status 200 "$HTTP_CODE" 'Admin lists wallet override limits'
+assert_json 'length == 0' 'Fresh wallet starts with 0 per-wallet overrides (inherits global KYC tier)'
 
-TODAY_DHAKA="$(jq -r '.[0].effectiveFrom' "$BODY_FILE")"
+TODAY_DHAKA="$(node -e '
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Dhaka",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const v = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  process.stdout.write(`${v.year}-${v.month}-${v.day}`);
+')"
 TOMORROW_DHAKA="$(node -e "
   const d = new Date(process.argv[1] + 'T00:00:00.000Z');
   d.setUTCDate(d.getUTCDate() + 1);
   process.stdout.write(d.toISOString().slice(0, 10));
 " "$TODAY_DHAKA")"
 FUTURE_START="2028-01-01"
+
+# Create initial active DAILY override starting today
+request POST "$BASE_URL/api/admin/wallets/$WALLET_ID/limits" \
+  "$(jq -n --arg from "$TODAY_DHAKA" '{limitType:"DAILY",maxAmount:"60000.00",effectiveFrom:$from,effectiveTo:null}')" \
+  -b "$ADMIN_COOKIE"
+assert_status 201 "$HTTP_CODE" 'Admin adds initial active DAILY override'
+assert_json '.effectiveFrom == $from and .maxAmount == "60000.00"' 'Active DAILY override created' --arg from "$TODAY_DHAKA"
 
 # Overlapping DAILY limit while existing open-ended limit starts today -> 409
 request POST "$BASE_URL/api/admin/wallets/$WALLET_ID/limits" \
@@ -184,13 +200,13 @@ request POST "$BASE_URL/api/admin/wallets/$WALLET_ID/limits" \
 assert_status 409 "$HTTP_CODE" 'Adding overlapping DAILY limit returns 409'
 assert_json '.error.code == "CONFLICT"' 'Overlap returns CONFLICT'
 
-# Ending default DAILY limit on TODAY_DHAKA (== effectiveFrom) fails validation (must be > effectiveFrom)
+# Ending active DAILY limit on TODAY_DHAKA (== effectiveFrom) fails validation (must be > effectiveFrom)
 request PATCH "$BASE_URL/api/admin/wallets/$WALLET_ID/limits" \
   "$(jq -n --arg from "$TODAY_DHAKA" '{limitType:"DAILY",effectiveFrom:$from,effectiveTo:$from}')" \
   -b "$ADMIN_COOKIE"
 assert_status 400 "$HTTP_CODE" 'Ending limit on effectiveFrom fails chk_limits_dates validation'
 
-# Ending default DAILY limit on TOMORROW_DHAKA succeeds
+# Ending active DAILY limit on TOMORROW_DHAKA succeeds
 request PATCH "$BASE_URL/api/admin/wallets/$WALLET_ID/limits" \
   "$(jq -n --arg from "$TODAY_DHAKA" --arg to "$TOMORROW_DHAKA" '{limitType:"DAILY",effectiveFrom:$from,effectiveTo:$to}')" \
   -b "$ADMIN_COOKIE"

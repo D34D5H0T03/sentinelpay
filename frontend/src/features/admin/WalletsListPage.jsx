@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ShieldAlert, ShieldCheck, XCircle, Sliders, Trash2 } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader';
+import Card from '../../components/ui/Card';
 import DataTable from '../../components/ui/DataTable';
 import FilterBar from '../../components/ui/FilterBar';
 import Input from '../../components/ui/Input';
@@ -18,6 +19,7 @@ import * as adminApi from '../../api/admin';
 import { formatDate, formatMoney, getDhakaToday, addDaysToDateString } from '../../lib/format';
 import { getErrorMessage } from '../../lib/errors';
 import { isValidAmount } from '../../lib/validators';
+import { compareMoney } from '../../lib/money';
 import { LIMIT_TYPES, LIMIT_TYPE_LABELS } from '../../lib/constants';
 
 export default function WalletsListPage() {
@@ -50,6 +52,20 @@ export default function WalletsListPage() {
   // Delete Future Limit inline prompt
   const [deleteTarget, setDeleteTarget] = useState(null); // { limit_type, effective_from }
   const [deletingLimit, setDeletingLimit] = useState(false);
+
+  // Global KYC Tier Limits Dialog
+  const [editTier, setEditTier] = useState(null); // 'VERIFIED' | 'UNVERIFIED' | 'REJECTED'
+  const [tierPerTxn, setTierPerTxn] = useState('');
+  const [tierDaily, setTierDaily] = useState('');
+  const [tierMonthly, setTierMonthly] = useState('');
+  const [savingTier, setSavingTier] = useState(false);
+  const [tierError, setTierError] = useState('');
+
+  const {
+    data: globalLimits,
+    loading: globalLimitsLoading,
+    reload: reloadGlobalLimits,
+  } = useAsync(() => adminApi.getGlobalLimits());
 
   const {
     data: walletsData,
@@ -294,12 +310,108 @@ export default function WalletsListPage() {
     },
   ];
 
+  const handleOpenEditTier = (tierKey) => {
+    const current = globalLimits?.[tierKey];
+    setEditTier(tierKey);
+    setTierPerTxn(current?.per_txn || '');
+    setTierDaily(current?.daily || '');
+    setTierMonthly(current?.monthly || '');
+    setTierError('');
+  };
+
+  const handleSaveGlobalTier = async (e) => {
+    e.preventDefault();
+    if (!editTier || savingTier) return;
+    const perTxn = tierPerTxn.trim();
+    const daily = tierDaily.trim();
+    const monthly = tierMonthly.trim();
+
+    if (!isValidAmount(perTxn) || !isValidAmount(daily) || !isValidAmount(monthly)) {
+      setTierError('All limits must be valid positive amounts.');
+      return;
+    }
+    if (compareMoney(perTxn, daily) > 0 || compareMoney(daily, monthly) > 0) {
+      setTierError('Limits must satisfy per-transaction <= daily <= monthly.');
+      return;
+    }
+
+    setSavingTier(true);
+    setTierError('');
+    try {
+      await adminApi.updateGlobalLimits(editTier, {
+        per_txn: perTxn,
+        daily,
+        monthly,
+      });
+      showToast(`Updated global limits for ${editTier} tier.`, 'success');
+      setEditTier(null);
+      await reloadGlobalLimits();
+    } catch (err) {
+      setTierError(getErrorMessage(err));
+    } finally {
+      setSavingTier(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Wallets directory"
-        subtitle="Customer and agent float wallets, balances, limit rules, and freeze status"
+        subtitle="Customer and agent float wallets, global KYC tier ceilings, limit rules, and freeze status"
       />
+
+      <Card
+        title="Global KYC tier wallet limits"
+        subtitle="Default ceilings for all personal wallets without a per-wallet admin override"
+      >
+        {globalLimitsLoading && !globalLimits ? (
+          <Skeleton variant="table" rows={3} />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-14 border-collapse">
+              <thead className="bg-surface-subtle border-b border-border text-12 font-medium text-text-muted">
+                <tr>
+                  <th className="px-4 py-2.5">KYC tier</th>
+                  <th className="px-4 py-2.5 text-right">Per-transaction</th>
+                  <th className="px-4 py-2.5 text-right">Daily</th>
+                  <th className="px-4 py-2.5 text-right">Monthly</th>
+                  <th className="px-4 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {(['VERIFIED', 'UNVERIFIED', 'REJECTED']).map((tierKey) => {
+                  const tier = globalLimits?.[tierKey];
+                  return (
+                    <tr key={tierKey} className="bg-surface">
+                      <td className="px-4 py-3">
+                        <StatusBadge status={tierKey} />
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {tier ? formatMoney(tier.per_txn) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {tier ? formatMoney(tier.daily) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {tier ? formatMoney(tier.monthly) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          onClick={() => handleOpenEditTier(tierKey)}
+                        >
+                          Edit tier
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       <FilterBar onReset={handleResetFilters}>
         <Input
@@ -596,6 +708,69 @@ export default function WalletsListPage() {
         confirmText={`Set to ${statusTarget?.nextStatus}`}
         loading={statusUpdating}
       />
+
+      {/* Edit Global KYC Tier Limits Modal */}
+      <Modal
+        isOpen={Boolean(editTier)}
+        onClose={() => setEditTier(null)}
+        title={`Edit global limits: ${editTier}`}
+      >
+        <form onSubmit={handleSaveGlobalTier} className="space-y-4">
+          <p className="text-13 text-text-muted">
+            Applies to all personal customer wallets in the <span className="font-medium text-text">{editTier}</span> KYC tier unless a wallet-specific admin override is active.
+          </p>
+
+          <Input
+            label="Per-transaction limit (BDT)"
+            type="number"
+            step="0.01"
+            min="0.01"
+            value={tierPerTxn}
+            onChange={(e) => setTierPerTxn(e.target.value)}
+            required
+          />
+
+          <Input
+            label="Daily limit (BDT)"
+            type="number"
+            step="0.01"
+            min="0.01"
+            value={tierDaily}
+            onChange={(e) => setTierDaily(e.target.value)}
+            required
+          />
+
+          <Input
+            label="Monthly limit (BDT)"
+            type="number"
+            step="0.01"
+            min="0.01"
+            value={tierMonthly}
+            onChange={(e) => setTierMonthly(e.target.value)}
+            required
+          />
+
+          {tierError && (
+            <div className="p-3 rounded-[6px] bg-danger-bg border border-danger-border text-13 text-danger">
+              {tierError}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setEditTier(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={savingTier}
+              loadingText="Saving..."
+            >
+              Save tier limits
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
