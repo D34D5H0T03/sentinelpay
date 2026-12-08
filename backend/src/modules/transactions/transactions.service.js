@@ -53,6 +53,27 @@ export async function sendMoney(user, payload) {
   };
 }
 
+// Move money without fees between two wallets owned by the same customer.
+export async function transferBetweenOwnWallets(user, payload) {
+  const sourceWallet = await getOwnedWallet(user, payload.fromWalletId);
+  const destWallet = await getOwnedWallet(user, payload.toWalletId);
+
+  const { httpStatus, transaction } = await postTransfer({
+    type: TXN_TYPES.SELF_TRANSFER,
+    userId: user.id,
+    idempotencyKey: payload.idempotencyKey,
+    sourceRef: sourceWallet.walletNo,
+    destRef: destWallet.walletNo,
+    amount: payload.amount,
+    note: payload.note ?? null,
+  });
+
+  return {
+    httpStatus,
+    transaction,
+  };
+}
+
 // List transactions belonging to the authenticated customer.
 export async function listMyTransactions(user, query, conn = db) {
   const holderId = user?.holder?.id ?? 0;

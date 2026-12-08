@@ -3,6 +3,7 @@ import {
   listMyTransactions,
   quoteTransfer,
   sendMoney,
+  transferBetweenOwnWallets,
 } from "./transactions.service.js";
 
 // GET /api/transactions/quote?type=&amount=
@@ -15,6 +16,16 @@ export async function quote(req, res) {
 // POST /api/transactions/send
 export async function send(req, res) {
   const { httpStatus, transaction } = await sendMoney(
+    req.user,
+    req.validated.body,
+  );
+
+  return res.status(httpStatus).json(transaction);
+}
+
+// POST /api/transactions/self-transfer
+export async function selfTransfer(req, res) {
+  const { httpStatus, transaction } = await transferBetweenOwnWallets(
     req.user,
     req.validated.body,
   );

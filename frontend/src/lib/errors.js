@@ -7,6 +7,7 @@ export const ERROR_MESSAGES = {
   DESTINATION_WALLET_NOT_ACTIVE: 'The recipient wallet is not active.',
   DESTINATION_NOT_FOUND: 'Recipient wallet not found. Check the wallet number and try again.',
   SOURCE_AND_DESTINATION_ARE_THE_SAME: 'Source and destination wallets must be different.',
+  SELF_TRANSFER_REQUIRES_SAME_HOLDER: 'Self transfers must be between your own wallets.',
   INVALID_AMOUNT: 'Enter a valid amount greater than zero.',
   SOURCE_NOT_FOUND: 'Source wallet or account could not be found.',
   UNKNOWN_TRANSACTION_TYPE: 'Unsupported transaction type.',

@@ -36,10 +36,12 @@ proc: BEGIN
   DECLARE v_type_id     INT UNSIGNED    DEFAULT NULL;
   DECLARE v_src_acct    INT UNSIGNED    DEFAULT NULL;
   DECLARE v_src_wallet  INT UNSIGNED    DEFAULT NULL;
+  DECLARE v_src_holder  INT UNSIGNED    DEFAULT NULL;
   DECLARE v_src_neg     TINYINT         DEFAULT NULL;
   DECLARE v_src_wstatus VARCHAR(10)     DEFAULT NULL;
   DECLARE v_dst_acct    INT UNSIGNED    DEFAULT NULL;
   DECLARE v_dst_wallet  INT UNSIGNED    DEFAULT NULL;
+  DECLARE v_dst_holder  INT UNSIGNED    DEFAULT NULL;
   DECLARE v_dst_wstatus VARCHAR(10)     DEFAULT NULL;
   DECLARE v_fee_acct    INT UNSIGNED    DEFAULT NULL;
   DECLARE v_fee         DECIMAL(15,2)   DEFAULT 0.00;
@@ -89,16 +91,16 @@ proc: BEGIN
   END IF;
 
   -- ---- Resolve the two parties -----------------------------------------
-  SELECT la.ledger_account_id, w.wallet_id, la.allow_negative, w.status
-    INTO v_src_acct, v_src_wallet, v_src_neg, v_src_wstatus
+  SELECT la.ledger_account_id, w.wallet_id, w.holder_id, la.allow_negative, w.status
+    INTO v_src_acct, v_src_wallet, v_src_holder, v_src_neg, v_src_wstatus
     FROM ledger_accounts la LEFT JOIN wallets w ON w.wallet_id = la.wallet_id
    WHERE w.wallet_no = p_source_ref OR la.system_code = p_source_ref LIMIT 1;
   IF v_src_acct IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SOURCE_NOT_FOUND';
   END IF;
 
-  SELECT la.ledger_account_id, w.wallet_id, w.status
-    INTO v_dst_acct, v_dst_wallet, v_dst_wstatus
+  SELECT la.ledger_account_id, w.wallet_id, w.holder_id, w.status
+    INTO v_dst_acct, v_dst_wallet, v_dst_holder, v_dst_wstatus
     FROM ledger_accounts la LEFT JOIN wallets w ON w.wallet_id = la.wallet_id
    WHERE w.wallet_no = p_dest_ref OR la.system_code = p_dest_ref LIMIT 1;
   IF v_dst_acct IS NULL THEN
@@ -107,9 +109,17 @@ proc: BEGIN
   IF v_src_acct = v_dst_acct THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SOURCE_AND_DESTINATION_ARE_THE_SAME';
   END IF;
+  IF p_type_code = 'SELF_TRANSFER'
+     AND (v_src_wallet IS NULL OR v_dst_wallet IS NULL OR v_src_holder IS NULL OR v_src_holder <> v_dst_holder) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SELF_TRANSFER_REQUIRES_SAME_HOLDER';
+  END IF;
 
   -- ---- Fee (charged to the source on top of the amount) -----------------
-  SET v_fee = fn_quote_fee(p_type_code, p_amount);
+  IF p_type_code = 'SELF_TRANSFER' THEN
+    SET v_fee = 0.00;
+  ELSE
+    SET v_fee = fn_quote_fee(p_type_code, p_amount);
+  END IF;
   SET v_total = p_amount + v_fee;
   SELECT ledger_account_id INTO v_fee_acct FROM ledger_accounts WHERE system_code = 'FEE_REVENUE';
 
@@ -143,7 +153,7 @@ proc: BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'INSUFFICIENT_FUNDS';
   END IF;
 
-  IF v_src_wallet IS NOT NULL THEN
+  IF v_src_wallet IS NOT NULL AND p_type_code <> 'SELF_TRANSFER' THEN
     -- per-transaction limit
     SET v_limit = NULL;
     SELECT max_amount INTO v_limit FROM wallet_limits
@@ -166,7 +176,7 @@ proc: BEGIN
         JOIN transfer_details d ON d.transaction_id = t.transaction_id
         JOIN transaction_types tt ON tt.type_id = t.type_id
        WHERE d.source_account_id = v_src_acct AND t.status = 'COMPLETED'
-         AND tt.code <> 'REVERSAL'
+         AND tt.code NOT IN ('REVERSAL', 'SELF_TRANSFER')
          AND t.completed_at >= CURDATE();
       IF v_used + p_amount > v_limit THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'DAILY_LIMIT_EXCEEDED';
@@ -185,7 +195,7 @@ proc: BEGIN
         JOIN transfer_details d ON d.transaction_id = t.transaction_id
         JOIN transaction_types tt ON tt.type_id = t.type_id
        WHERE d.source_account_id = v_src_acct AND t.status = 'COMPLETED'
-         AND tt.code <> 'REVERSAL'
+         AND tt.code NOT IN ('REVERSAL', 'SELF_TRANSFER')
          AND t.completed_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01');
       IF v_used + p_amount > v_limit THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'MONTHLY_LIMIT_EXCEEDED';

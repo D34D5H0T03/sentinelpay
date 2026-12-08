@@ -19,11 +19,12 @@ INSERT INTO wallet_types (code, name, allowed_holder_type) VALUES
   ('AGENT_FLOAT', 'Agent float wallet', 'AGENT');
 
 INSERT INTO transaction_types (code, name) VALUES
-  ('SEND_MONEY', 'Send money'),
-  ('CASH_IN',    'Cash in via agent'),
-  ('CASH_OUT',   'Cash out via agent'),
-  ('FLOAT_LOAD', 'Agent float top-up'),
-  ('REVERSAL',   'Reversal');
+  ('SEND_MONEY',    'Send money'),
+  ('SELF_TRANSFER', 'Transfer between own wallets'),
+  ('CASH_IN',       'Cash in via agent'),
+  ('CASH_OUT',      'Cash out via agent'),
+  ('FLOAT_LOAD',    'Agent float top-up'),
+  ('REVERSAL',      'Reversal');
 
 -- System ledger accounts (may go negative: they represent the outside world)
 INSERT INTO ledger_accounts (account_kind, system_code, name, allow_negative) VALUES

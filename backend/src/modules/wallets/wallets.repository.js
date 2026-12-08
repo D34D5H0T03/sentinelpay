@@ -232,7 +232,7 @@ export async function findOutgoingLimitUsage(executor, walletId) {
        ON tt.type_id = t.type_id
      WHERE la.wallet_id = ?
        AND t.status = 'COMPLETED'
-       AND tt.code <> 'REVERSAL'
+       AND tt.code NOT IN ('REVERSAL', 'SELF_TRANSFER')
        AND t.completed_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')`,
     [walletId],
   );

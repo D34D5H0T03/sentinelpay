@@ -155,7 +155,7 @@ sentinelpay/
 
 ### 3.4 Reference Data, Privileges & Database Scripts
 
-- **Reference Data (`10_reference_data.sql`):** Seeds 5 roles, 2 wallet types, 5 transaction types, `SETTLEMENT` & `FEE_REVENUE` system accounts, default `SEND_MONEY`/`CASH_OUT` fee rules, and 3 fraud rules with parameters.
+- **Reference Data (`10_reference_data.sql`):** Seeds 5 roles, 2 wallet types, 6 transaction types (`SEND_MONEY`, `SELF_TRANSFER`, `CASH_IN`, `CASH_OUT`, `FLOAT_LOAD`, `REVERSAL`), `SETTLEMENT` & `FEE_REVENUE` system accounts, default `SEND_MONEY`/`CASH_OUT` fee rules, and 3 fraud rules with parameters.
 - **Least Privilege (`11_privileges.sql`):** `'sentinel_app'@'localhost'` has **only `SELECT`** on money/journal/history tables and all 3 views, plus `EXECUTE` on `sp_post_transfer`, `sp_reverse_transaction`, `sp_run_fraud_rules`, and `fn_quote_fee`. Direct writes to `ledger_entries`, `ledger_journals`, or `transactions` are rejected by MySQL privileges.
 - **Demo Data & Tooling:**
   - `database/demo/90_demo_data.sql`: 6 demo accounts (`01700000000` Admin, `01700000001` Fraud Analyst, `01711111111` Customer 1, `01722222222` Customer 2, `01733333333` Agent `AG-DHK-001`, `01788888888` Auditor) + limits + initial transfers.
@@ -229,7 +229,7 @@ risk-rules.service ───────► audit.service
 4. **`reference`** (`/api/reference`): DB lookup tables + enums.
 5. **`wallets`** (`/api/wallets`): `GET /`, `POST /` (`W`+8 digits), `GET /lookup`, `GET /:id`, `PATCH /:id` (rename non-`CLOSED`), `GET /:id/statement`.
 6. **`beneficiaries`** (`/api/beneficiaries`): `GET /`, `POST /`, `PATCH /:id`, `DELETE /:id`.
-7. **`transactions`** (`/api/transactions`): `GET /quote`, `POST /send`, `GET /`, `GET /:id`.
+7. **`transactions`** (`/api/transactions`): `GET /quote`, `POST /send`, `POST /self-transfer` (fee-free own-wallet transfer), `GET /`, `GET /:id`.
 8. **`agent`** (`/api/agent`): `GET /dashboard`, `GET /customers/lookup`, `POST /cash-in`, `POST /cash-out`, `GET /transactions`.
 9. **`ledger`** (`/api/ledger` + internal `postTransfer` & `reverseTransactionInLedger`): `GET /accounts`, `GET /trial-balance`, `GET /journals/:id` (numeric ID or `TX-` ref).
 10. **`audit`** (`/api/audit-logs`): `GET /` + exported transactional `recordAudit(conn, ...)`.
@@ -275,7 +275,7 @@ All 9 domain API files preserve `USE_MOCK` branches while providing live adapter
 ### 7.3 Routing, Multi-Role Navigation & Features (31 Pages + `StyleGuide`)
 - **Multi-Role Navigation & Gating:** `Sidebar.jsx` merges & deduplicates navigation items across all granted roles in precedence order (`ADMIN`, `FRAUD_ANALYST`, `AUDITOR`, `AGENT`, `CUSTOMER`) without hiding non-primary role sections; `LoginPage.jsx` validates `location.state?.from` against `isPathAllowedForUser`; `routes.jsx` enforces strict role scopes (`/dashboard`, `/wallets`, `/send`, `/transactions`, `/beneficiaries` -> `CUSTOMER`; `/agent*` -> `AGENT`; `/fraud/*` -> `FRAUD_ANALYST | ADMIN`; `/admin/transactions`, `/admin/ledger`, `/admin/audit`, `/admin/reports` -> `ADMIN | AUDITOR`; `/profile` -> all authenticated roles; remaining `/admin/*` -> `ADMIN`).
 - **Completed UI Reconciliation (Categories 1–3 Fixes):**
-  - **Customer:** Open & rename wallets (`PATCH /wallets/:id`), `W...` secondary wallet send support (`isValidWalletNo`), paired date filters, statement error display + safe `0 / 0` limit progress bars, and multi-role `/profile` contact (`email` + `address`) & password editing.
+  - **Customer:** Open & rename wallets (`PATCH /wallets/:id`), fee-free own-wallet transfers (`POST /transactions/self-transfer` via `MyWalletsPage` & `SendMoneyPage` mode toggle), `W...` secondary wallet send support (`isValidWalletNo`), paired date filters, statement error display + safe `0 / 0` limit progress bars, and multi-role `/profile` contact (`email` + `address`) & password editing.
   - **Agent:** `floatWalletNo`-relative credit/debit & counterparty rendering on dashboard/history + `REVERSAL` type filter.
   - **Fraud:** **Run detection engine** (`POST /fraud/run` + optional `asOf`) on `AlertsListPage` (for `FRAUD_ANALYST` & `ADMIN`), `Create case` modal with optional initial `note` (`AlertsListPage` & `AlertDetailPage`), analyst-only mutating controls, `OPEN`/`INVESTIGATING` case status toggle (`CaseDetailPage`), active-analyst filtering, and empty states (`FraudAnalyticsPage`).
   - **Admin & Auditor:** Staff/User & Agent CRUD (`Edit` agent modal on `AgentsListPage`, idempotency key on float load), dedicated `/admin/holders` KYC queue (`HoldersKycPage.jsx`), wallet limit scheduling (`effectiveFrom`/`effectiveTo` + inline End Date & Delete Future Limit `DELETE /admin/wallets/:id/limits/:type/:from`), fee rule bounds, Ledger sorted immutably & blank initial journal lookup, and `/admin/reports` (`ReportsPage.jsx` showing `daily-volume` & `fee-revenue`).

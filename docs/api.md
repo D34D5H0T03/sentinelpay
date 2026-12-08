@@ -76,7 +76,7 @@ Backend errors always serialize as:
 - **Holder Types:** `CUSTOMER`, `AGENT`
 - **KYC Statuses:** `UNVERIFIED`, `VERIFIED`, `REJECTED`
 - **Wallet Types / Statuses / Limits:** `PERSONAL | AGENT_FLOAT` / `ACTIVE | FROZEN | CLOSED` / `PER_TXN | DAILY | MONTHLY`
-- **Transaction Types / Statuses:** `SEND_MONEY | CASH_IN | CASH_OUT | FLOAT_LOAD | REVERSAL` / `INITIATED | COMPLETED | FAILED | REVERSED`
+- **Transaction Types / Statuses:** `SEND_MONEY | SELF_TRANSFER | CASH_IN | CASH_OUT | FLOAT_LOAD | REVERSAL` / `INITIATED | COMPLETED | FAILED | REVERSED`
 - **Risk Rules / Severities / Alert Statuses:** `VELOCITY | STRUCTURING | RAPID_IN_OUT` / `LOW | MEDIUM | HIGH` / `OPEN | IN_CASE | DISMISSED | CONFIRMED`
 - **Fraud Case Statuses / Outcomes:** `OPEN | INVESTIGATING | CLOSED` / `CONFIRMED_FRAUD | FALSE_POSITIVE | INCONCLUSIVE`
 
@@ -137,6 +137,7 @@ Backend errors always serialize as:
 |---|---|---|---|
 | `GET /api/transactions/quote` | Authenticated | `?type=&amount=` | `200 { type, amount, fee, total }` -> UI `{ type, amount, fee, total_debit }` |
 | `POST /api/transactions/send` | `CUSTOMER` | `{ fromWalletId, toWalletNo, amount, note?, idempotencyKey }` | `201` (or `200` replay) transaction DTO -> UI `adaptTransaction` (`transaction_id`, `reference_no`, `type_code`, `fee_amount`, `source_ref`, `dest_ref`, ...) |
+| `POST /api/transactions/self-transfer` | `CUSTOMER` | `{ fromWalletId, toWalletId, amount, note?, idempotencyKey }` (`fromWalletId !== toWalletId`; both owned by caller; fee `0.00`, limit-exempt) | `201` (or `200` replay) adapted transaction DTO (`type_code: "SELF_TRANSFER"`, `fee_amount: "0.00"`) |
 | `GET /api/transactions` | `CUSTOMER` | `?walletId=&type=&status=&from=&to=&search=&page=&pageSize=` (`search <= 40`, `from <= to`) | Paginated adapted transaction list |
 | `GET /api/transactions/:id` | `CUSTOMER` (party), `AGENT` (party), `ADMIN`, `AUDITOR`, `FRAUD_ANALYST` (alert-linked) | — | Detail DTO + `sourceHolder`, `destHolder`, `history: [{ historyId, fromStatus, toStatus, reason, changedAt }]`, `reversalTransaction: { transactionId, referenceNo } \| null` -> UI receipt object + formatted timeline `history` |
 
@@ -195,7 +196,7 @@ Backend errors always serialize as:
 | `PATCH /api/admin/wallets/:id/limits` | `ADMIN` | `{ limitType, effectiveFrom, effectiveTo? }` | `200` adapted limit |
 | `DELETE /api/admin/wallets/:id/limits/:type/:from` | `ADMIN` | — | `200` deletes unstarted future limit (`effectiveFrom > CURDATE()`; `409` otherwise) |
 | `GET /api/admin/fee-rules` | `ADMIN` | — | **Array** of `adaptFeeRule` |
-| `POST /api/admin/fee-rules` | `ADMIN` | `{ typeCode, minAmount, maxAmount, feeFlat, feePercent, effectiveFrom, effectiveTo? }` | `201` adapted fee rule (`409` on bracket/date overlap) |
+| `POST /api/admin/fee-rules` | `ADMIN` | `{ typeCode, minAmount, maxAmount, feeFlat, feePercent, effectiveFrom, effectiveTo? }` (`typeCode` excludes `SELF_TRANSFER` and `REVERSAL`) | `201` adapted fee rule (`409` on bracket/date overlap) |
 | `PATCH /api/admin/fee-rules/:id` | `ADMIN` | Same optional fields | `200` adapted fee rule |
 | `DELETE /api/admin/fee-rules/:id` | `ADMIN` | — | `200 { deleted: true }` |
 | `GET /api/risk-rules` | `ADMIN`, `FRAUD_ANALYST`, `AUDITOR` | — | **Array** of `adaptRiskRule` (`rule_id`, `rule_code`, `description`, `severity`, `is_active`, `params`) |

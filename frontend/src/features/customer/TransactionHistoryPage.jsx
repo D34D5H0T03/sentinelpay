@@ -90,6 +90,17 @@ export default function TransactionHistoryPage() {
       key: 'counterparty',
       header: 'Counterparty',
       render: (r) => {
+        const filteredWallet = walletId
+          ? wallets?.find((w) => String(w.wallet_id) === String(walletId))
+          : null;
+        if (r.type_code === 'SELF_TRANSFER') {
+          const text = filteredWallet
+            ? filteredWallet.wallet_no === r.source_ref
+              ? r.dest_ref
+              : r.source_ref
+            : `${r.source_ref} → ${r.dest_ref}`;
+          return <span className="font-mono text-12 text-text-muted">{text || '—'}</span>;
+        }
         const isSender = wallets?.some((w) => w.wallet_no === r.source_ref);
         const counterparty = isSender ? r.dest_ref : r.source_ref;
         return <span className="font-mono text-12 text-text-muted">{counterparty || '—'}</span>;
@@ -100,6 +111,21 @@ export default function TransactionHistoryPage() {
       header: 'Amount',
       align: 'right',
       render: (r) => {
+        if (r.type_code === 'SELF_TRANSFER') {
+          const filteredWallet = walletId
+            ? wallets?.find((w) => String(w.wallet_id) === String(walletId))
+            : null;
+          if (!filteredWallet) {
+            return <MoneyText amount={r.amount} weight="medium" />;
+          }
+          return (
+            <MoneyText
+              amount={r.amount}
+              side={filteredWallet.wallet_no === r.source_ref ? 'DEBIT' : 'CREDIT'}
+              weight="medium"
+            />
+          );
+        }
         const isSender = wallets?.some((w) => w.wallet_no === r.source_ref);
         return (
           <MoneyText

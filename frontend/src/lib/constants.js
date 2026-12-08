@@ -74,6 +74,7 @@ export const CASE_OUTCOME_LABELS = {
 
 export const TRANSACTION_TYPES = {
   SEND_MONEY: 'SEND_MONEY',
+  SELF_TRANSFER: 'SELF_TRANSFER',
   CASH_IN: 'CASH_IN',
   CASH_OUT: 'CASH_OUT',
   FLOAT_LOAD: 'FLOAT_LOAD',
@@ -82,6 +83,7 @@ export const TRANSACTION_TYPES = {
 
 export const TRANSACTION_TYPE_LABELS = {
   SEND_MONEY: 'Send money',
+  SELF_TRANSFER: 'Own wallet transfer',
   CASH_IN: 'Cash in',
   CASH_OUT: 'Cash out',
   FLOAT_LOAD: 'Float load',

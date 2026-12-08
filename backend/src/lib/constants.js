@@ -42,6 +42,7 @@ export const LIMIT_TYPES = Object.freeze({
 
 export const TXN_TYPES = Object.freeze({
   SEND_MONEY: 'SEND_MONEY',
+  SELF_TRANSFER: 'SELF_TRANSFER',
   CASH_IN: 'CASH_IN',
   CASH_OUT: 'CASH_OUT',
   FLOAT_LOAD: 'FLOAT_LOAD',

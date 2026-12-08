@@ -22,7 +22,7 @@ RETURNS DECIMAL(15,2)
 NOT DETERMINISTIC
 READS SQL DATA
 BEGIN
-  IF p_amount IS NULL OR p_amount <= 0 THEN
+  IF p_amount IS NULL OR p_amount <= 0 OR p_type_code IN ('SELF_TRANSFER', 'REVERSAL') THEN
     RETURN 0.00;
   END IF;
 

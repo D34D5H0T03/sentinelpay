@@ -78,7 +78,7 @@ proc: BEGIN
         JOIN wallet_types wt      ON wt.wallet_type_id = w.wallet_type_id
        WHERE wt.code = 'PERSONAL'
          AND t.status IN ('COMPLETED', 'REVERSED')
-         AND tt.code <> 'REVERSAL'
+         AND tt.code NOT IN ('REVERSAL', 'SELF_TRANSFER')
          AND t.completed_at IS NOT NULL
          AND t.completed_at <= v_as_of
          AND t.completed_at >= DATE_SUB(v_as_of, INTERVAL 30 DAY)
@@ -171,7 +171,7 @@ proc: BEGIN
          AND (wl.effective_to IS NULL OR wl.effective_to >= DATE(t.completed_at))
        WHERE wt.code = 'PERSONAL'
          AND t.status IN ('COMPLETED', 'REVERSED')
-         AND tt.code <> 'REVERSAL'
+         AND tt.code NOT IN ('REVERSAL', 'SELF_TRANSFER')
          AND t.completed_at IS NOT NULL
          AND t.completed_at <= v_as_of
          AND t.completed_at >= DATE_SUB(v_as_of, INTERVAL 30 DAY)
@@ -272,7 +272,7 @@ proc: BEGIN
         JOIN wallet_types wt      ON wt.wallet_type_id = w.wallet_type_id
        WHERE wt.code = 'PERSONAL'
          AND t.status IN ('COMPLETED', 'REVERSED')
-         AND tt.code <> 'REVERSAL'
+         AND tt.code NOT IN ('REVERSAL', 'SELF_TRANSFER')
          AND t.completed_at IS NOT NULL
          AND t.completed_at <= v_as_of
          AND t.completed_at >= DATE_SUB(v_as_of, INTERVAL 30 DAY)
