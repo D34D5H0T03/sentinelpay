@@ -716,6 +716,7 @@ export async function findAnalystCaseWorkload(executor) {
        COALESCE(h.full_name, u.email, u.phone) AS name,
        u.phone,
        u.email,
+       u.status,
        COALESCE(SUM(CASE WHEN fc.status IN ('OPEN', 'INVESTIGATING') THEN 1 ELSE 0 END), 0) AS open_cases,
        COALESCE(SUM(CASE WHEN fc.status = 'CLOSED' THEN 1 ELSE 0 END), 0) AS closed_cases
      FROM app_users u
@@ -728,7 +729,7 @@ export async function findAnalystCaseWorkload(executor) {
        ON h.user_id = u.user_id
      LEFT JOIN fraud_cases fc
        ON fc.assigned_analyst_id = u.user_id
-     GROUP BY u.user_id, name, u.phone, u.email
+     GROUP BY u.user_id, name, u.phone, u.email, u.status
      ORDER BY u.user_id ASC`,
   );
 
@@ -737,6 +738,7 @@ export async function findAnalystCaseWorkload(executor) {
     name: row.name,
     phone: row.phone,
     email: row.email ?? null,
+    status: row.status,
     openCases: Number(row.openCases ?? 0),
     closedCases: Number(row.closedCases ?? 0),
   }));

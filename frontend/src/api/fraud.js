@@ -3,6 +3,7 @@ import { request } from './http';
 import { db } from '../mock/db';
 import { delay } from '../mock/delay';
 import { me } from './auth';
+import { RISK_RULE_LABELS } from '../lib/constants';
 
 function adaptAlert(a) {
   if (!a) return a;
@@ -543,14 +544,15 @@ export async function stats() {
   const s = await request('GET', '/fraud/stats');
   return {
     alerts_by_rule: (s.alertsByRule || []).map((r) => ({
-      name: r.ruleCode,
+      name: RISK_RULE_LABELS[r.ruleCode] || r.ruleCode,
       rule_code: r.ruleCode,
       description: r.description,
       count: r.count,
     })),
     alerts_per_day: s.alertsPerDay || [],
     false_positive_rate: (s.falsePositiveRate || []).map((r) => ({
-      rule: r.ruleCode,
+      rule: RISK_RULE_LABELS[r.ruleCode] || r.ruleCode,
+      rule_code: r.ruleCode,
       description: r.description,
       total: r.total,
       falsePositives: r.falsePositives,
@@ -561,6 +563,7 @@ export async function stats() {
       name: a.name,
       phone: a.phone,
       email: a.email,
+      status: a.status ?? 'ACTIVE',
       open_cases: a.openCases,
       closed_cases: a.closedCases,
     })),

@@ -13,15 +13,19 @@ import KeyValue, { KeyValueRow } from '../../components/ui/KeyValue';
 import Skeleton from '../../components/ui/Skeleton';
 import ErrorState from '../../components/ui/ErrorState';
 import { useToast } from '../../components/ui/Toast';
+import { useAuth } from '../../auth/AuthContext';
 import { useAsync } from '../../lib/useAsync';
 import * as fraudApi from '../../api/fraud';
 import { formatDate } from '../../lib/format';
+import { getErrorMessage } from '../../lib/errors';
 import { RISK_RULE_LABELS } from '../../lib/constants';
 
 export default function AlertDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { showToast } = useToast();
+  const isAnalyst = Boolean(user?.roles?.includes('FRAUD_ANALYST'));
 
   const {
     data: alert,
@@ -51,20 +55,25 @@ export default function AlertDetailPage() {
 
   const handleDismiss = async (e) => {
     e.preventDefault();
-    if (!dismissReason.trim()) {
-      setDismissError('A dismissal reason is required.');
+    const cleanReason = dismissReason.trim();
+    if (cleanReason.length < 3) {
+      setDismissError('Dismissal reason must be at least 3 characters.');
+      return;
+    }
+    if (cleanReason.length > 255) {
+      setDismissError('Dismissal reason must not exceed 255 characters.');
       return;
     }
 
     setDismissing(true);
     setDismissError('');
     try {
-      await fraudApi.updateAlert(id, { status: 'DISMISSED', reason: dismissReason.trim() });
+      await fraudApi.updateAlert(id, { status: 'DISMISSED', reason: cleanReason });
       showToast('Alert dismissed.', 'info');
       handleCloseDismiss();
       reload();
     } catch (err) {
-      setDismissError(err.message || 'Could not dismiss alert.');
+      setDismissError(getErrorMessage(err));
     } finally {
       setDismissing(false);
     }
@@ -78,7 +87,7 @@ export default function AlertDetailPage() {
       showToast(`Case ${newCase.case_no} created.`, 'success');
       navigate(`/fraud/cases/${newCase.case_id}`);
     } catch (err) {
-      showToast(err.message || 'Could not create case.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setCreatingCase(false);
     }
@@ -156,7 +165,7 @@ export default function AlertDetailPage() {
         backLabel="Back to Alerts"
         action={
           <div className="flex items-center gap-2">
-            {alert.status === 'OPEN' && (
+            {isAnalyst && alert.status === 'OPEN' && (
               <>
                 <Button variant="secondary" onClick={handleOpenDismiss} disabled={creatingCase}>
                   <XCircle size={16} />
@@ -267,7 +276,9 @@ export default function AlertDetailPage() {
             label="Dismissal reason"
             value={dismissReason}
             onChange={(e) => setDismissReason(e.target.value)}
-            placeholder="Explain why this behavior is legitimate..."
+            placeholder="Explain why this behavior is legitimate (min 3 characters)..."
+            minLength={3}
+            maxLength={255}
             rows={3}
             required
           />

@@ -15,8 +15,8 @@ import ErrorState from '../../components/ui/ErrorState';
 import { useToast } from '../../components/ui/Toast';
 import { useAsync } from '../../lib/useAsync';
 import * as adminApi from '../../api/admin';
-import { isValidPhone, isValidAmount } from '../../lib/validators';
-import { formatMoney } from '../../lib/format';
+import { isValidPhone, isValidAmount, utf8ByteLength } from '../../lib/validators';
+import { formatMoney, getDhakaToday } from '../../lib/format';
 import { getErrorMessage } from '../../lib/errors';
 
 export default function AgentsListPage() {
@@ -77,24 +77,47 @@ export default function AgentsListPage() {
 
   const handleCreateAgent = async (e) => {
     e.preventDefault();
-    if (
-      !agentForm.name.trim() ||
-      !agentForm.phone.trim() ||
-      !agentForm.agent_code.trim() ||
-      !agentForm.outlet_name.trim() ||
-      !agentForm.date_of_birth ||
-      !agentForm.address.trim() ||
-      !agentForm.password
-    ) {
-      setCreateError('Please fill in all required agent details.');
+    const cleanName = agentForm.name.trim();
+    const cleanCode = agentForm.agent_code.trim();
+    const cleanOutlet = agentForm.outlet_name.trim();
+    const cleanAddress = agentForm.address.trim();
+    const cleanCommission = agentForm.commission_rate.trim();
+    const today = getDhakaToday();
+
+    if (cleanName.length < 2 || cleanName.length > 100) {
+      setCreateError('Contact person name must be 2 to 100 characters.');
       return;
     }
     if (!isValidPhone(agentForm.phone)) {
       setCreateError('Enter a valid 11-digit Bangladeshi mobile number.');
       return;
     }
-    if (agentForm.password.length < 8) {
-      setCreateError('Password must be at least 8 characters.');
+    if (cleanCode.length < 3 || cleanCode.length > 20) {
+      setCreateError('Agent code must be 3 to 20 characters.');
+      return;
+    }
+    if (cleanOutlet.length < 2 || cleanOutlet.length > 100) {
+      setCreateError('Outlet name must be 2 to 100 characters.');
+      return;
+    }
+    if (!agentForm.date_of_birth || agentForm.date_of_birth.slice(0, 4) < '1000' || agentForm.date_of_birth > today) {
+      setCreateError('Enter a valid date of birth.');
+      return;
+    }
+    if (cleanAddress.length < 2 || cleanAddress.length > 255) {
+      setCreateError('Address must be 2 to 255 characters.');
+      return;
+    }
+    if (agentForm.password.length < 8 || utf8ByteLength(agentForm.password) > 72) {
+      setCreateError('Password must be 8 to 72 UTF-8 bytes.');
+      return;
+    }
+    if (
+      !/^\d+(?:\.\d{1,4})?$/.test(cleanCommission) ||
+      Number(cleanCommission) < 0 ||
+      Number(cleanCommission) > 1
+    ) {
+      setCreateError('Commission rate must be a decimal between 0 and 1 (up to 4 decimals).');
       return;
     }
 

@@ -16,6 +16,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { useAsync } from '../../lib/useAsync';
 import * as adminApi from '../../api/admin';
 import { formatDate } from '../../lib/format';
+import { getErrorMessage } from '../../lib/errors';
 import { ROLES, ROLE_LABELS } from '../../lib/constants';
 
 export default function UserDetailPage() {
@@ -74,7 +75,7 @@ export default function UserDetailPage() {
       showToast('User roles updated.', 'success');
       reload();
     } catch (err) {
-      showToast(err.message || 'Could not update roles.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setRolesUpdating(false);
     }
@@ -89,7 +90,7 @@ export default function UserDetailPage() {
       setTargetStatus(null);
       reload();
     } catch (err) {
-      showToast(err.message || 'Could not update status.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setStatusUpdating(false);
     }
@@ -103,7 +104,7 @@ export default function UserDetailPage() {
       showToast(`KYC status updated to ${newKyc}.`, 'success');
       reload();
     } catch (err) {
-      showToast(err.message || 'Could not update KYC status.', 'error');
+      showToast(getErrorMessage(err), 'error');
     } finally {
       setKycUpdating(false);
     }

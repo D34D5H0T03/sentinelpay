@@ -176,7 +176,10 @@ export async function dashboard() {
       today_fees: res.stats?.todayFees ?? '0.00',
       open_alerts: res.stats?.openAlerts ?? 0,
     },
-    daily_volume: res.dailyVolume || [],
+    daily_volume: (res.dailyVolume || []).map((d) => ({
+      date: d.date,
+      volume: parseFloat(d.totalVolume ?? d.volume ?? 0),
+    })),
     ledger_balanced: Boolean(res.ledgerBalanced),
     trial_balance: res.trialBalance ?? '0.00',
     latest_audit: (res.latestAudit || []).map(adaptAuditLog),
@@ -680,21 +683,25 @@ export async function addLimit(walletId, payload) {
   return adaptWalletLimit(created);
 }
 
-export async function endLimit(walletId, type, from) {
+export async function endLimit(walletId, type, from, effectiveTo) {
   if (USE_MOCK) {
     await delay();
     const limit = db.walletLimits.find(
       (l) => l.wallet_id === Number(walletId) && l.limit_type === type && l.effective_from === from
     );
     if (limit) {
-      limit.effective_to = new Date().toISOString().slice(0, 10);
+      limit.effective_to = effectiveTo || new Date().toISOString().slice(0, 10);
     }
     return { success: true };
   }
-  const updated = await request('PATCH', `/admin/wallets/${walletId}/limits`, {
+  const body = {
     limitType: type,
     effectiveFrom: from,
-  });
+  };
+  if (effectiveTo) {
+    body.effectiveTo = effectiveTo;
+  }
+  const updated = await request('PATCH', `/admin/wallets/${walletId}/limits`, body);
   return adaptWalletLimit(updated);
 }
 

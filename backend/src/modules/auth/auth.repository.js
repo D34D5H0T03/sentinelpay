@@ -27,7 +27,10 @@ export async function findAuthUserById(executor, userId) {
     `SELECT
        u.user_id,
        u.phone,
+       u.email,
        u.status,
+       u.created_at,
+       u.last_login_at,
        h.holder_id,
        h.holder_type,
        h.full_name,
@@ -60,7 +63,10 @@ export async function findAuthUserById(executor, userId) {
   return {
     id: Number(row.user_id),
     phone: row.phone,
+    email: row.email ?? null,
     status: row.status,
+    createdAt: row.created_at,
+    lastLoginAt: row.last_login_at ?? null,
 
     roles: roleRows.map((role) => role.role_name),
 

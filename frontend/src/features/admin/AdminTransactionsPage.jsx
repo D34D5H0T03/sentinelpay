@@ -57,8 +57,11 @@ export default function AdminTransactionsPage() {
     error,
     reload,
   } = useAsync(
-    () =>
-      adminApi.listAllTransactions({
+    () => {
+      if (from && to && from > to) {
+        return Promise.resolve({ items: [], page: 1, pageSize: 10, total: 0 });
+      }
+      return adminApi.listAllTransactions({
         type: type || undefined,
         status: status || undefined,
         from: from || undefined,
@@ -66,7 +69,8 @@ export default function AdminTransactionsPage() {
         search: search || undefined,
         page,
         pageSize: 10,
-      }),
+      });
+    },
     [page, type, status, from, to, search]
   );
 
@@ -218,6 +222,7 @@ export default function AdminTransactionsPage() {
         <Input
           placeholder="Search by reference or wallet..."
           value={search}
+          maxLength={40}
           onChange={(e) => {
             setSearch(e.target.value);
             setPage(1);
@@ -260,8 +265,11 @@ export default function AdminTransactionsPage() {
         <Input
           type="date"
           value={from}
+          max={to || undefined}
           onChange={(e) => {
-            setFrom(e.target.value);
+            const nextFrom = e.target.value;
+            setFrom(nextFrom);
+            if (to && nextFrom && nextFrom > to) setTo('');
             setPage(1);
           }}
           className="w-36"
@@ -270,8 +278,11 @@ export default function AdminTransactionsPage() {
         <Input
           type="date"
           value={to}
+          min={from || undefined}
           onChange={(e) => {
-            setTo(e.target.value);
+            const nextTo = e.target.value;
+            if (from && nextTo && nextTo < from) setFrom('');
+            setTo(nextTo);
             setPage(1);
           }}
           className="w-36"

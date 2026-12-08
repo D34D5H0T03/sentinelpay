@@ -16,7 +16,7 @@ import { useAsync } from '../../lib/useAsync';
 import * as walletsApi from '../../api/wallets';
 import * as benApi from '../../api/beneficiaries';
 import * as txApi from '../../api/transactions';
-import { isValidPhone, isValidAmount } from '../../lib/validators';
+import { isValidWalletNo, isValidAmount } from '../../lib/validators';
 import { getErrorMessage } from '../../lib/errors';
 import { formatMoney } from '../../lib/format';
 import { subtractMoney } from '../../lib/money';
@@ -111,8 +111,8 @@ export default function SendMoneyPage() {
     if (!fromWalletId) errs.fromWalletId = 'Select a source wallet.';
     if (!recipientWalletNo) {
       errs.recipientWalletNo = 'Recipient wallet number is required.';
-    } else if (!isValidPhone(recipientWalletNo) && !recipientWalletNo.startsWith('AG-')) {
-      errs.recipientWalletNo = 'Enter a valid wallet number.';
+    } else if (!isValidWalletNo(recipientWalletNo)) {
+      errs.recipientWalletNo = 'Enter a valid wallet number (e.g. 01XXXXXXXXX, W12345678, or AG-DHK-001).';
     }
     if (!amount) {
       errs.amount = 'Amount is required.';

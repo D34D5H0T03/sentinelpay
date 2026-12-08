@@ -36,7 +36,12 @@ export default function WalletStatementPage() {
     error: statementError,
     reload: reloadStatement,
   } = useAsync(
-    () => walletsApi.getStatement(id, { from, to, page, pageSize: 10 }),
+    () => {
+      if (from && to && from > to) {
+        return Promise.resolve({ items: [], page: 1, pageSize: 10, total: 0 });
+      }
+      return walletsApi.getStatement(id, { from, to, page, pageSize: 10 });
+    },
     [id, page, from, to]
   );
 
@@ -219,8 +224,13 @@ export default function WalletStatementPage() {
             label="From date"
             type="date"
             value={from}
+            max={to || undefined}
             onChange={(e) => {
-              setFrom(e.target.value);
+              const nextFrom = e.target.value;
+              setFrom(nextFrom);
+              if (to && nextFrom && nextFrom > to) {
+                setTo('');
+              }
               setPage(1);
             }}
             className="w-36"
@@ -229,8 +239,13 @@ export default function WalletStatementPage() {
             label="To date"
             type="date"
             value={to}
+            min={from || undefined}
             onChange={(e) => {
-              setTo(e.target.value);
+              const nextTo = e.target.value;
+              if (from && nextTo && nextTo < from) {
+                setFrom('');
+              }
+              setTo(nextTo);
               setPage(1);
             }}
             className="w-36"

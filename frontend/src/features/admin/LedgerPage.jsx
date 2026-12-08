@@ -12,13 +12,14 @@ import ErrorState from '../../components/ui/ErrorState';
 import { useAsync } from '../../lib/useAsync';
 import * as adminApi from '../../api/admin';
 import { formatMoney, formatDate } from '../../lib/format';
+import { getErrorMessage } from '../../lib/errors';
 import { toPaisa } from '../../lib/money';
 
 export default function LedgerPage() {
   const [activeTab, setActiveTab] = useState('accounts');
 
   // Journal Lookup state
-  const [journalRef, setJournalRef] = useState('TX-DEMO-003');
+  const [journalRef, setJournalRef] = useState('');
   const [journalData, setJournalData] = useState(null);
   const [journalLoading, setJournalLoading] = useState(false);
   const [journalError, setJournalError] = useState('');
@@ -53,7 +54,7 @@ export default function LedgerPage() {
         setJournalData(data);
       }
     } catch (err) {
-      setJournalError(err.message || 'Lookup failed.');
+      setJournalError(getErrorMessage(err));
     } finally {
       setJournalLoading(false);
     }
@@ -61,7 +62,7 @@ export default function LedgerPage() {
 
   // Perform initial lookup on mount if on lookup tab
   React.useEffect(() => {
-    if (activeTab === 'journal' && !journalData && !journalLoading) {
+    if (activeTab === 'journal' && journalRef.trim() && !journalData && !journalLoading) {
       handleJournalLookup();
     }
   }, [activeTab]);

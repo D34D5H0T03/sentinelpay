@@ -175,6 +175,7 @@ export default function UsersListPage() {
         <Input
           placeholder="Search by name, phone, or email..."
           value={search}
+          maxLength={60}
           onChange={(e) => {
             setSearch(e.target.value);
             setPage(1);

@@ -4,7 +4,8 @@ import { useAuth } from '../../auth/AuthContext';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
 import ThemeToggle from '../../components/ui/ThemeToggle';
-import { isValidPhone } from '../../lib/validators';
+import { isValidPhone, utf8ByteLength } from '../../lib/validators';
+import { getDhakaToday } from '../../lib/format';
 import { getErrorMessage } from '../../lib/errors';
 
 export default function RegisterPage() {
@@ -49,18 +50,46 @@ export default function RegisterPage() {
 
   const validate = () => {
     const errs = {};
-    if (!form.name.trim()) errs.name = 'Full name is required.';
+    const cleanName = form.name.trim();
+    const cleanAddr = form.address.trim();
+    const today = getDhakaToday();
+
+    if (!cleanName) {
+      errs.name = 'Full name is required.';
+    } else if (cleanName.length < 2) {
+      errs.name = 'Full name is too short.';
+    } else if (cleanName.length > 100) {
+      errs.name = 'Full name is too long.';
+    }
+
     if (!form.phone) {
       errs.phone = 'Phone number is required.';
     } else if (!isValidPhone(form.phone)) {
       errs.phone = 'Enter an 11-digit Bangladeshi mobile number starting with 013-019.';
     }
-    if (!form.date_of_birth) errs.date_of_birth = 'Date of birth is required.';
-    if (!form.address.trim()) errs.address = 'Residential address is required.';
-    if (!form.password) errs.password = 'Password is required.';
-    if (form.password && form.password.length < 8) {
-      errs.password = 'Password must be at least 8 characters.';
+
+    if (!form.date_of_birth) {
+      errs.date_of_birth = 'Date of birth is required.';
+    } else if (form.date_of_birth.slice(0, 4) < '1000' || form.date_of_birth > today) {
+      errs.date_of_birth = 'Enter a valid date of birth.';
     }
+
+    if (!cleanAddr) {
+      errs.address = 'Residential address is required.';
+    } else if (cleanAddr.length < 2) {
+      errs.address = 'Address is too short.';
+    } else if (cleanAddr.length > 255) {
+      errs.address = 'Address is too long.';
+    }
+
+    if (!form.password) {
+      errs.password = 'Password is required.';
+    } else if (form.password.length < 8) {
+      errs.password = 'Password must be at least 8 characters.';
+    } else if (utf8ByteLength(form.password) > 72) {
+      errs.password = 'Password must not exceed 72 UTF-8 bytes.';
+    }
+
     if (form.password !== form.confirmPassword) {
       errs.confirmPassword = 'Passwords do not match.';
     }

@@ -22,7 +22,7 @@ function isPathAllowedForUser(pathname, roles = []) {
     return roles.includes('FRAUD_ANALYST') || roles.includes('ADMIN');
   }
   if (pathname.startsWith('/agent')) {
-    return roles.includes('AGENT') || roles.includes('ADMIN');
+    return roles.includes('AGENT');
   }
   if (pathname.startsWith('/transactions/')) {
     return ['CUSTOMER', 'ADMIN', 'AGENT', 'FRAUD_ANALYST', 'AUDITOR'].some((r) => roles.includes(r));
@@ -30,15 +30,17 @@ function isPathAllowedForUser(pathname, roles = []) {
   if (pathname.startsWith('/wallets/')) {
     return roles.includes('CUSTOMER') || roles.includes('ADMIN') || roles.includes('AUDITOR');
   }
+  if (pathname.startsWith('/profile')) {
+    return roles.includes('CUSTOMER') || roles.includes('ADMIN');
+  }
   if (
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/wallets') ||
     pathname.startsWith('/send') ||
     pathname.startsWith('/transactions') ||
-    pathname.startsWith('/beneficiaries') ||
-    pathname.startsWith('/profile')
+    pathname.startsWith('/beneficiaries')
   ) {
-    return roles.includes('CUSTOMER') || roles.includes('ADMIN');
+    return roles.includes('CUSTOMER');
   }
   return true;
 }
