@@ -161,6 +161,11 @@ login_as "$SENDER_PHONE" "$EPH_PASS" "$SENDER_COOKIE" "Ephemeral Sender"
 login_as "$RECIPIENT_PHONE" "$EPH_PASS" "$RECIPIENT_COOKIE" "Ephemeral Recipient"
 login_as "$AUDITOR_PHONE" "$EPH_PASS" "$AUDITOR_COOKIE" "Ephemeral Auditor"
 
+request GET "$BASE_URL/api/auth/me" "" -b "$SENDER_COOKIE"
+SENDER_HOLDER_ID="$(jq -r '.holder.id' "$BODY_FILE")"
+request PATCH "$BASE_URL/api/admin/holders/$SENDER_HOLDER_ID/kyc" '{"kycStatus":"VERIFIED"}' -b "$ADMIN_COOKIE"
+assert_status "200" "$HTTP_CODE" "Admin verifies ephemeral Sender KYC (for 20000.00 transfer limit)"
+
 request GET "$BASE_URL/api/wallets" "" -b "$SENDER_COOKIE"
 SENDER_WALLET_ID="$(jq -r '.[0].walletId' "$BODY_FILE")"
 SENDER_WALLET_NO="$(jq -r '.[0].walletNo' "$BODY_FILE")"

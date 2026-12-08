@@ -442,6 +442,36 @@ export async function closeFraudCase(user, caseId, { outcome, note }) {
   });
 }
 
+// Reusable inside-transaction helper to open an investigation case from a customer support check.
+export async function openSupportFraudCase(
+  conn,
+  { actorUserId, assignedAnalystId = null, note },
+) {
+  const dhakaYear = getDhakaToday().slice(0, 4);
+  const { caseId, caseNo } = await insertFraudCase(conn, {
+    dhakaYear,
+    assignedAnalystId,
+  });
+
+  await insertCaseEvent(conn, {
+    caseId,
+    actorUserId,
+    eventType: CASE_EVENT_TYPES.NOTE,
+    body: note,
+  });
+
+  await recordAudit(conn, {
+    actorUserId,
+    action: "CREATE_FRAUD_CASE",
+    entityType: "FRAUD_CASE",
+    entityId: caseId,
+    oldValues: null,
+    newValues: { caseNo, source: "SUPPORT_REQUEST" },
+  });
+
+  return { caseId, caseNo };
+}
+
 // Analytics summary: alerts by rule, 14-day daily alert counts, FP rates, and analyst workload.
 export async function getFraudStats(conn = db) {
   const { from, to, dates } = buildRecentDhakaDates(14);

@@ -186,6 +186,33 @@ export const deleteWalletLimitParamsSchema = z
   })
   .strict();
 
+const positiveLimitMoneySchema = moneyInputSchema.refine(
+  (value) => toPaisa(value) > 0,
+  "Limit amount must be greater than zero.",
+);
+
+export const globalLimitTierParamsSchema = z
+  .object({
+    kycStatus: z.enum(Object.values(KYC_STATUSES)),
+  })
+  .strict();
+
+export const updateGlobalLimitsSchema = z
+  .object({
+    perTxn: positiveLimitMoneySchema,
+    daily: positiveLimitMoneySchema,
+    monthly: positiveLimitMoneySchema,
+  })
+  .strict()
+  .refine((body) => toPaisa(body.perTxn) <= toPaisa(body.daily), {
+    message: "Per-transaction limit cannot exceed daily limit.",
+    path: ["perTxn"],
+  })
+  .refine((body) => toPaisa(body.daily) <= toPaisa(body.monthly), {
+    message: "Daily limit cannot exceed monthly limit.",
+    path: ["daily"],
+  });
+
 export const adminUsersQuerySchema = z
   .object({
     role: z.preprocess(

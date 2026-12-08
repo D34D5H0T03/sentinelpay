@@ -49,6 +49,11 @@ const CATALOG = Object.freeze({
     "You cannot send money to the same wallet.",
   ],
 
+  SELF_TRANSFER_REQUIRES_SAME_HOLDER: [
+    422,
+    "Self transfers must be between wallets owned by the same customer.",
+  ],
+
   NOT_REVERSIBLE: [422, "Only completed transactions can be reversed."],
 
   REVERSAL_INSUFFICIENT_FUNDS: [
@@ -76,6 +81,7 @@ export const POST_TRANSFER_ERROR_CODES = Object.freeze(
     "SOURCE_NOT_FOUND",
     "DESTINATION_NOT_FOUND",
     "SOURCE_AND_DESTINATION_ARE_THE_SAME",
+    "SELF_TRANSFER_REQUIRES_SAME_HOLDER",
     "INSUFFICIENT_FUNDS",
     "PER_TRANSACTION_LIMIT_EXCEEDED",
     "DAILY_LIMIT_EXCEEDED",

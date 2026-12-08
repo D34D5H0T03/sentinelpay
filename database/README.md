@@ -1,6 +1,6 @@
 # SentinelPay database
 
-23 tables, 14 triggers, 3 views and 1 stored procedure (`sp_post_transfer`).
+26 tables, 14 triggers, 3 views, 1 function, and 3 stored procedures (`sp_post_transfer`, `sp_reverse_transaction`, `sp_run_fraud_rules`).
 Requires MySQL 8.0.16 or newer (CHECK constraints are enforced from that version).
 
 ## Run it
@@ -23,11 +23,12 @@ once the files before it have run.
 |---|---|---|
 | `00_reset_database.sql` | Drops and recreates the database (destructive) | Clean start |
 | `01_identity.sql` | roles, app_users, user_roles, account_holders, agent_profiles | Many-to-many (has_role), ISA subtype (agent_profiles) |
-| `02_wallets.sql` | wallet_types, wallets, wallet_limits, beneficiaries | One holder, many wallets; weak entity (wallet_limits) |
+| `02_wallets.sql` | wallet_types, wallets, global_wallet_limits, wallet_limits, wallet_self_limits, beneficiaries | One holder, many wallets; tiered global limits, admin overrides, and customer self-limits |
 | `03_transactions.sql` | transaction_types, transactions, transaction_status_history, fee_rules | Transactions record intent and outcome, including failures |
 | `04_ledger.sql` | ledger_accounts, ledger_journals, ledger_entries, transfer_details | Double-entry ledger, derived balances, weak entity (transfer_details) |
 | `05_fraud.sql` | risk_rules, risk_rule_params, fraud_cases, risk_alerts, case_events | Configurable rules, alert to case workflow |
 | `06_audit.sql` | audit_logs | Append-only audit trail |
+| `06_support.sql` | support_requests | Structured non-messaging customer requests (reversal, fraud check, KYC, limit, unfreeze) |
 | `07_triggers.sql` | 14 triggers | Rules constraints cannot express: immutable ledger, balanced journals, state machine |
 | `08_views.sql` | v_ledger_balances, v_wallet_balances, v_wallet_statement | Balances are derived; window function for the running balance |
 | `09_procedures.sql` | sp_post_transfer | Atomic posting, locking, idempotency, limits, fees |
@@ -42,6 +43,7 @@ once the files before it have run.
 01 identity  <-  03 transactions <-  04 ledger
 01, 02, 03   <-  05 fraud
 01 identity  <-  06 audit
+01, 02, 03, 05 <- 06 support
 ```
 
 `transfer_details` lives in `04_ledger.sql` even though it describes a transaction,

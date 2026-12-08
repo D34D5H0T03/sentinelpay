@@ -6,17 +6,22 @@ import { requireRole } from "../../middleware/requireRole.js";
 import { validate } from "../../middleware/validate.js";
 
 import {
+  deleteSelfLimit,
+  getGlobalLimits,
   getStatement,
   getWallet,
   listWallets,
   lookupWallet,
   openWallet,
+  putSelfLimits,
   renameWallet,
 } from "./wallets.controller.js";
 import {
   lookupWalletQuerySchema,
   openWalletSchema,
   renameWalletSchema,
+  selfLimitTypeParamsSchema,
+  selfWalletLimitsSchema,
   walletIdParamsSchema,
   walletStatementQuerySchema,
 } from "./wallets.schemas.js";
@@ -36,8 +41,9 @@ router.post(
   openWallet,
 );
 
-// Recipient check must sit before /:id so "lookup" is not parsed as an ID.
+// Recipient check and global limit schedule must sit before /:id.
 router.get("/lookup", validate(lookupWalletQuerySchema, "query"), lookupWallet);
+router.get("/global-limits", getGlobalLimits);
 
 // Wallet detail with limits and usage (owner, admin, or auditor).
 router.get(
@@ -54,6 +60,22 @@ router.patch(
   validate(walletIdParamsSchema, "params"),
   validate(renameWalletSchema),
   renameWallet,
+);
+
+// Update or clear customer self-limits on an owned PERSONAL wallet (enforced <= ceiling).
+router.put(
+  "/:id/self-limits",
+  requireRole(ROLES.CUSTOMER),
+  validate(walletIdParamsSchema, "params"),
+  validate(selfWalletLimitsSchema),
+  putSelfLimits,
+);
+
+router.delete(
+  "/:id/self-limits/:type",
+  requireRole(ROLES.CUSTOMER),
+  validate(selfLimitTypeParamsSchema, "params"),
+  deleteSelfLimit,
 );
 
 // Paginated statement from v_wallet_statement (owner, admin, or auditor).

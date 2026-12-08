@@ -16,7 +16,6 @@ import {
   assignRole,
   insertAccountHolder,
   insertWallet,
-  insertDefaultWalletLimits,
   updateLastLoginAt,
 } from "./auth.repository.js";
 
@@ -65,12 +64,10 @@ export async function registerCustomer(payload) {
 
       // 4. Create the first personal wallet.
       // The wallet number is the customer's phone number.
-      const walletId = await insertWallet(conn, holderId, walletTypeId, phone);
+      // Effective limits inherit dynamically from global_wallet_limits by KYC tier.
+      await insertWallet(conn, holderId, walletTypeId, phone);
 
-      // 5. Create default transaction limits.
-      await insertDefaultWalletLimits(conn, walletId);
-
-      // All five operations succeed together.
+      // All four operations succeed together.
       return {
         id: userId,
         phone,

@@ -81,6 +81,23 @@ test("fee rule schemas validate brackets, dates, feePercent, and strict keys", (
   assert.deepEqual(updateFeeRuleSchema.parse({ feeFlat: "7.50" }), {
     feeFlat: "7.50",
   });
+
+  // SELF_TRANSFER and REVERSAL must never accept fee rules
+  assert.equal(
+    createFeeRuleSchema.safeParse({
+      typeCode: "SELF_TRANSFER",
+      minAmount: "1.00",
+      maxAmount: "100.00",
+      feeFlat: "5.00",
+      feePercent: "0.00000",
+      effectiveFrom: "2026-07-01",
+    }).success,
+    false,
+  );
+  assert.equal(
+    updateFeeRuleSchema.safeParse({ typeCode: "REVERSAL" }).success,
+    false,
+  );
 });
 
 test("risk rule schemas validate severity, active flag, and parameter maps", () => {

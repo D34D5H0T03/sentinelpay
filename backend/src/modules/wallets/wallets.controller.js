@@ -1,10 +1,13 @@
 import {
+  clearWalletSelfLimit,
+  getGlobalLimitSchedule,
   getWalletDetail,
   getWalletStatement,
   listMyWallets,
   lookupWallet as lookupWalletByNo,
   openAdditionalWallet,
   renameWallet as renameOwnedWallet,
+  updateWalletSelfLimits,
 } from "./wallets.service.js";
 
 // GET /api/wallets
@@ -55,4 +58,33 @@ export async function getStatement(req, res) {
   );
 
   return res.status(200).json(statement);
+}
+
+// GET /api/wallets/global-limits
+export async function getGlobalLimits(req, res) {
+  const schedule = await getGlobalLimitSchedule();
+
+  return res.status(200).json(schedule);
+}
+
+// PUT /api/wallets/:id/self-limits
+export async function putSelfLimits(req, res) {
+  const detail = await updateWalletSelfLimits(
+    req.user,
+    req.validated.params.id,
+    req.validated.body,
+  );
+
+  return res.status(200).json(detail);
+}
+
+// DELETE /api/wallets/:id/self-limits/:type
+export async function deleteSelfLimit(req, res) {
+  const detail = await clearWalletSelfLimit(
+    req.user,
+    req.validated.params.id,
+    req.validated.params.type,
+  );
+
+  return res.status(200).json(detail);
 }

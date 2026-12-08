@@ -36,6 +36,32 @@ export const sendMoneySchema = z
   })
   .strict();
 
+export const selfTransferSchema = z
+  .object({
+    fromWalletId: z.coerce
+      .number()
+      .int("Wallet ID must be an integer.")
+      .positive("Wallet ID must be a positive integer."),
+    toWalletId: z.coerce
+      .number()
+      .int("Wallet ID must be an integer.")
+      .positive("Wallet ID must be a positive integer."),
+    amount: moneyInputSchema,
+    note: z
+      .preprocess((value) => {
+        if (value === undefined || value === null) return null;
+        if (typeof value === "string" && value.trim() === "") return null;
+        return value;
+      }, z.string().trim().max(255, "Note must not exceed 255 characters.").nullable())
+      .optional(),
+    idempotencyKey: idempotencyKeySchema,
+  })
+  .strict()
+  .refine((body) => body.fromWalletId !== body.toWalletId, {
+    message: "Source and destination wallets must be different.",
+    path: ["toWalletId"],
+  });
+
 export const listTransactionsQuerySchema = z
   .object({
     walletId: optionalPositiveIntSchema(),

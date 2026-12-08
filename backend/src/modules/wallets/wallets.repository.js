@@ -232,7 +232,7 @@ export async function findOutgoingLimitUsage(executor, walletId) {
        ON tt.type_id = t.type_id
      WHERE la.wallet_id = ?
        AND t.status = 'COMPLETED'
-       AND tt.code <> 'REVERSAL'
+       AND tt.code NOT IN ('REVERSAL', 'SELF_TRANSFER')
        AND t.completed_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')`,
     [walletId],
   );
@@ -396,17 +396,100 @@ export async function insertWallet(
   return Number(result.insertId);
 }
 
-// Apply standard initial PER_TXN, DAILY, and MONTHLY limits to a newly opened wallet.
-export async function insertDefaultWalletLimits(executor, walletId) {
-  await executor.execute(
-    `INSERT INTO wallet_limits
-       (wallet_id, limit_type, effective_from, max_amount)
-     VALUES
-       (?, 'PER_TXN', CURDATE(), 25000.00),
-       (?, 'DAILY',   CURDATE(), 50000.00),
-       (?, 'MONTHLY', CURDATE(), 200000.00)`,
-    [walletId, walletId, walletId],
+// Load all global KYC-tier default wallet limits.
+export async function listGlobalWalletLimits(executor) {
+  const [rows] = await executor.execute(
+    `SELECT
+       kyc_status,
+       limit_type,
+       max_amount,
+       updated_at
+     FROM global_wallet_limits
+     ORDER BY kyc_status ASC, limit_type ASC`,
   );
+
+  return mapRows(rows);
+}
+
+// Load global tier limits for a single KYC tier.
+export async function findGlobalWalletLimitsForTier(executor, kycStatus) {
+  const [rows] = await executor.execute(
+    `SELECT
+       limit_type,
+       max_amount,
+       updated_at
+     FROM global_wallet_limits
+     WHERE kyc_status = ?`,
+    [kycStatus],
+  );
+
+  return mapRows(rows);
+}
+
+// Upsert PER_TXN, DAILY, and MONTHLY global limits for a KYC tier.
+export async function upsertGlobalWalletLimits(
+  executor,
+  kycStatus,
+  { perTxn, daily, monthly },
+  actorUserId,
+) {
+  const entries = [
+    ["PER_TXN", perTxn],
+    ["DAILY", daily],
+    ["MONTHLY", monthly],
+  ];
+
+  for (const [limitType, maxAmount] of entries) {
+    await executor.execute(
+      `INSERT INTO global_wallet_limits (kyc_status, limit_type, max_amount, updated_by_user_id)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         max_amount = VALUES(max_amount),
+         updated_by_user_id = VALUES(updated_by_user_id)`,
+      [kycStatus, limitType, maxAmount, actorUserId],
+    );
+  }
+}
+
+// Load customer-configured self-limits for one wallet.
+export async function findWalletSelfLimits(executor, walletId) {
+  const [rows] = await executor.execute(
+    `SELECT
+       limit_type,
+       max_amount,
+       updated_at
+     FROM wallet_self_limits
+     WHERE wallet_id = ?`,
+    [walletId],
+  );
+
+  return mapRows(rows);
+}
+
+// Upsert a single customer self-limit row.
+export async function upsertWalletSelfLimit(
+  executor,
+  { walletId, limitType, maxAmount },
+) {
+  await executor.execute(
+    `INSERT INTO wallet_self_limits (wallet_id, limit_type, max_amount)
+     VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       max_amount = VALUES(max_amount)`,
+    [walletId, limitType, maxAmount],
+  );
+}
+
+// Delete a single customer self-limit row so the wallet reverts to its global/admin ceiling.
+export async function deleteWalletSelfLimit(executor, walletId, limitType) {
+  const [result] = await executor.execute(
+    `DELETE FROM wallet_self_limits
+     WHERE wallet_id = ?
+       AND limit_type = ?`,
+    [walletId, limitType],
+  );
+
+  return result.affectedRows;
 }
 
 // Rename a wallet's display label.

@@ -5,10 +5,11 @@ import { authenticate } from "../../middleware/authenticate.js";
 import { requireRole } from "../../middleware/requireRole.js";
 import { validate } from "../../middleware/validate.js";
 
-import { getById, list, quote, send } from "./transactions.controller.js";
+import { getById, list, quote, selfTransfer, send } from "./transactions.controller.js";
 import {
   listTransactionsQuerySchema,
   quoteQuerySchema,
+  selfTransferSchema,
   sendMoneySchema,
   transactionIdParamsSchema,
 } from "./transactions.schemas.js";
@@ -26,6 +27,14 @@ router.post(
   requireRole(ROLES.CUSTOMER),
   validate(sendMoneySchema),
   send,
+);
+
+// Fee-free transfer between two wallets owned by the same customer.
+router.post(
+  "/self-transfer",
+  requireRole(ROLES.CUSTOMER),
+  validate(selfTransferSchema),
+  selfTransfer,
 );
 
 // Customer's own transaction history (including FAILED attempts).

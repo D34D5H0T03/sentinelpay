@@ -19,16 +19,29 @@ INSERT INTO wallet_types (code, name, allowed_holder_type) VALUES
   ('AGENT_FLOAT', 'Agent float wallet', 'AGENT');
 
 INSERT INTO transaction_types (code, name) VALUES
-  ('SEND_MONEY', 'Send money'),
-  ('CASH_IN',    'Cash in via agent'),
-  ('CASH_OUT',   'Cash out via agent'),
-  ('FLOAT_LOAD', 'Agent float top-up'),
-  ('REVERSAL',   'Reversal');
+  ('SEND_MONEY',    'Send money'),
+  ('SELF_TRANSFER', 'Transfer between own wallets'),
+  ('CASH_IN',       'Cash in via agent'),
+  ('CASH_OUT',      'Cash out via agent'),
+  ('FLOAT_LOAD',    'Agent float top-up'),
+  ('REVERSAL',      'Reversal');
 
 -- System ledger accounts (may go negative: they represent the outside world)
 INSERT INTO ledger_accounts (account_kind, system_code, name, allow_negative) VALUES
   ('SYSTEM', 'SETTLEMENT',  'Settlement (source of agent float)', 1),
   ('SYSTEM', 'FEE_REVENUE', 'Fee revenue', 1);
+
+-- Global default wallet limits per customer KYC tier (REJECTED matches UNVERIFIED by default)
+INSERT INTO global_wallet_limits (kyc_status, limit_type, max_amount) VALUES
+  ('UNVERIFIED', 'PER_TXN',  5000.00),
+  ('UNVERIFIED', 'DAILY',   10000.00),
+  ('UNVERIFIED', 'MONTHLY', 30000.00),
+  ('VERIFIED',   'PER_TXN', 25000.00),
+  ('VERIFIED',   'DAILY',   50000.00),
+  ('VERIFIED',   'MONTHLY',200000.00),
+  ('REJECTED',   'PER_TXN',  5000.00),
+  ('REJECTED',   'DAILY',   10000.00),
+  ('REJECTED',   'MONTHLY', 30000.00);
 
 -- Illustrative fee schedule (change to taste)
 INSERT INTO fee_rules (type_id, min_amount, max_amount, fee_flat, fee_percent, effective_from)

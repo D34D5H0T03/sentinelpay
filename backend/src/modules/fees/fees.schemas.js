@@ -9,6 +9,12 @@ import {
 } from "../../lib/validation.js";
 
 const FEE_PERCENT_REGEX = /^\d+(?:\.\d{1,5})?$/;
+const FEEABLE_TXN_TYPES = [
+  TXN_TYPES.SEND_MONEY,
+  TXN_TYPES.CASH_IN,
+  TXN_TYPES.CASH_OUT,
+  TXN_TYPES.FLOAT_LOAD,
+];
 
 const dateStringSchema = z
   .string()
@@ -45,7 +51,7 @@ export const feeRuleIdParamsSchema = z
 
 export const createFeeRuleSchema = z
   .object({
-    typeCode: z.enum(Object.values(TXN_TYPES)),
+    typeCode: z.enum(FEEABLE_TXN_TYPES),
     minAmount: nonNegativeMoneySchema,
     maxAmount: nonNegativeMoneySchema,
     feeFlat: nonNegativeMoneySchema,
@@ -71,7 +77,7 @@ export const createFeeRuleSchema = z
 
 export const updateFeeRuleSchema = z
   .object({
-    typeCode: z.enum(Object.values(TXN_TYPES)).optional(),
+    typeCode: z.enum(FEEABLE_TXN_TYPES).optional(),
     minAmount: nonNegativeMoneySchema.optional(),
     maxAmount: nonNegativeMoneySchema.optional(),
     feeFlat: nonNegativeMoneySchema.optional(),

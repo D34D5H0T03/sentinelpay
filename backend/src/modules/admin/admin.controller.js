@@ -5,6 +5,7 @@ import {
   endAdminWalletLimit,
   getAdminAgents,
   getAdminDashboard,
+  getAdminGlobalLimits,
   getAdminHolders,
   getAdminTransactions,
   getAdminUserDetail,
@@ -15,6 +16,7 @@ import {
   removeFutureAdminWalletLimit,
   replaceAdminUserRoles,
   reverseAdminTransaction,
+  updateAdminGlobalLimits,
   updateAdminHolderKyc,
   updateAdminUserStatus,
   updateAdminWalletStatus,
@@ -186,6 +188,24 @@ export async function deleteWalletLimit(req, res) {
   );
 
   return res.status(200).json(result);
+}
+
+// GET /api/admin/global-limits
+export async function getGlobalLimits(req, res) {
+  const limits = await getAdminGlobalLimits();
+
+  return res.status(200).json(limits);
+}
+
+// PUT /api/admin/global-limits/:kycStatus
+export async function putGlobalLimits(req, res) {
+  const updated = await updateAdminGlobalLimits(
+    req.user,
+    req.validated.params.kycStatus,
+    req.validated.body,
+  );
+
+  return res.status(200).json(updated);
 }
 
 // POST /api/admin/transactions/:id/reverse

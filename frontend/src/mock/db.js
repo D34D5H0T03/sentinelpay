@@ -3,7 +3,9 @@ import {
   INITIAL_USERS,
   INITIAL_WALLETS,
   INITIAL_LEDGER_ACCOUNTS,
+  INITIAL_GLOBAL_WALLET_LIMITS,
   INITIAL_WALLET_LIMITS,
+  INITIAL_SUPPORT_REQUESTS,
   INITIAL_FEE_RULES,
   INITIAL_RISK_RULES,
   INITIAL_BENEFICIARIES,
@@ -28,7 +30,9 @@ class MockDatabase {
     this.users = JSON.parse(JSON.stringify(INITIAL_USERS));
     this.wallets = JSON.parse(JSON.stringify(INITIAL_WALLETS));
     this.ledgerAccounts = JSON.parse(JSON.stringify(INITIAL_LEDGER_ACCOUNTS));
+    this.globalWalletLimits = JSON.parse(JSON.stringify(INITIAL_GLOBAL_WALLET_LIMITS));
     this.walletLimits = JSON.parse(JSON.stringify(INITIAL_WALLET_LIMITS));
+    this.walletSelfLimits = [];
     this.feeRules = JSON.parse(JSON.stringify(INITIAL_FEE_RULES));
     this.riskRules = JSON.parse(JSON.stringify(INITIAL_RISK_RULES));
     this.beneficiaries = JSON.parse(JSON.stringify(INITIAL_BENEFICIARIES));
@@ -42,6 +46,7 @@ class MockDatabase {
     this.fraudCases = [];
     this.caseEvents = [];
     this.auditLogs = [];
+    this.supportRequests = JSON.parse(JSON.stringify(INITIAL_SUPPORT_REQUESTS));
 
     this.nextTxId = 1;
     this.nextJournalId = 1;
@@ -50,6 +55,7 @@ class MockDatabase {
     this.nextCaseId = 1;
     this.nextEventId = 1;
     this.nextAuditId = 1;
+    this.nextSupportRequestId = 1;
 
     this.seedStoryAndHistory();
   }
@@ -745,14 +751,131 @@ class MockDatabase {
     return this.getAccountBalance(account.ledger_account_id);
   }
 
+  getGlobalLimits() {
+    return JSON.parse(JSON.stringify(this.globalWalletLimits));
+  }
+
+  updateGlobalLimits(kycStatus, { per_txn, daily, monthly }, actorUserId = 1) {
+    if (!this.globalWalletLimits[kycStatus]) {
+      throw new Error('Invalid KYC tier');
+    }
+    if (toPaisa(per_txn) <= 0 || toPaisa(daily) <= 0 || toPaisa(monthly) <= 0) {
+      throw new Error('All global limits must be greater than 0.00.');
+    }
+    if (compareMoney(per_txn, daily) > 0 || compareMoney(daily, monthly) > 0) {
+      throw new Error('Limits must satisfy per-transaction <= daily <= monthly.');
+    }
+    const oldValues = { ...this.globalWalletLimits[kycStatus] };
+    const updated = {
+      per_txn: fromPaisa(toPaisa(per_txn)),
+      daily: fromPaisa(toPaisa(daily)),
+      monthly: fromPaisa(toPaisa(monthly)),
+      updated_at: new Date().toISOString(),
+    };
+    this.globalWalletLimits[kycStatus] = updated;
+    const actor = this.users.find((u) => u.user_id === actorUserId);
+    this.auditLogs.push({
+      audit_id: this.nextAuditId++,
+      actor_user_id: actorUserId,
+      actor_name: actor?.name || 'Admin',
+      action: 'UPDATE_GLOBAL_WALLET_LIMITS',
+      entity_type: 'GLOBAL_WALLET_LIMITS',
+      entity_id: kycStatus,
+      old_values: oldValues,
+      new_values: updated,
+      created_at: new Date().toISOString(),
+    });
+    return { kyc_status: kycStatus, ...updated };
+  }
+
+  updateSelfLimits(walletId, { per_txn, daily, monthly }) {
+    const wallet = this.wallets.find((w) => w.wallet_id === walletId);
+    if (!wallet || wallet.wallet_type !== 'PERSONAL') {
+      throw new Error('Personal limits are only available for personal customer wallets.');
+    }
+    const current = this.getWalletLimits(walletId);
+    const map = [
+      { key: 'per_txn', type: 'PER_TXN', value: per_txn },
+      { key: 'daily', type: 'DAILY', value: daily },
+      { key: 'monthly', type: 'MONTHLY', value: monthly },
+    ];
+
+    const nextEffective = {
+      per_txn: current.per_txn.ceiling_max,
+      daily: current.daily.ceiling_max,
+      monthly: current.monthly.ceiling_max,
+    };
+
+    for (const item of map) {
+      if (item.value === undefined) {
+        if (current[item.key].self_max != null) {
+          nextEffective[item.key] = current[item.key].max;
+        }
+        continue;
+      }
+      if (item.value === null || item.value === '') {
+        continue;
+      }
+      const valPaisa = toPaisa(item.value);
+      if (valPaisa <= 0) {
+        throw new Error('Personal limit must be greater than 0.00.');
+      }
+      const normalized = fromPaisa(valPaisa);
+      const ceiling = current[item.key].ceiling_max;
+      if (compareMoney(normalized, ceiling) > 0) {
+        throw new Error(`Personal ${item.type} limit cannot exceed ceiling of ${ceiling}.`);
+      }
+      nextEffective[item.key] = normalized;
+    }
+
+    if (
+      compareMoney(nextEffective.per_txn, nextEffective.daily) > 0 ||
+      compareMoney(nextEffective.daily, nextEffective.monthly) > 0
+    ) {
+      throw new Error('Effective limits must satisfy per-transaction <= daily <= monthly.');
+    }
+
+    for (const item of map) {
+      if (item.value === undefined) continue;
+      this.walletSelfLimits = this.walletSelfLimits.filter(
+        (s) => !(s.wallet_id === walletId && s.limit_type === item.type)
+      );
+      if (item.value !== null && item.value !== '') {
+        this.walletSelfLimits.push({
+          wallet_id: walletId,
+          limit_type: item.type,
+          max_amount: fromPaisa(toPaisa(item.value)),
+          updated_at: new Date().toISOString(),
+        });
+      }
+    }
+    return this.getWalletLimits(walletId);
+  }
+
+  clearSelfLimit(walletId, limitType) {
+    this.walletSelfLimits = this.walletSelfLimits.filter(
+      (s) => !(s.wallet_id === walletId && s.limit_type === limitType)
+    );
+    return this.getWalletLimits(walletId);
+  }
+
   getWalletLimits(walletId) {
-    const limits = this.walletLimits.filter((l) => l.wallet_id === walletId);
-    const balance = this.getWalletBalance(walletId);
+    const wallet = this.wallets.find((w) => w.wallet_id === walletId);
+    const user = wallet ? this.users.find((u) => u.user_id === wallet.user_id) : null;
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
+    const limits = this.walletLimits.filter(
+      (l) =>
+        l.wallet_id === walletId &&
+        l.effective_from <= todayStr &&
+        (!l.effective_to || l.effective_to >= todayStr)
+    );
+    const selfLimits = this.walletSelfLimits.filter((l) => l.wallet_id === walletId);
+    const tierKey = user?.kyc_status && this.globalWalletLimits[user.kyc_status] ? user.kyc_status : 'UNVERIFIED';
+    const globalTier = wallet?.wallet_type === 'PERSONAL' ? this.globalWalletLimits[tierKey] : null;
 
     // Calculate daily and monthly usage for this wallet
     const acct = this.getAccountForWallet(walletId);
-    const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
     const monthStartStr = todayStr.slice(0, 7) + '-01';
 
     let dailyUsedPaisa = 0;
@@ -776,28 +899,45 @@ class MockDatabase {
       }
     }
 
-    const perTxnLimit = limits.find((l) => l.limit_type === 'PER_TXN')?.max_amount || '25000.00';
-    const dailyLimit = limits.find((l) => l.limit_type === 'DAILY')?.max_amount || '50000.00';
-    const monthlyLimit = limits.find((l) => l.limit_type === 'MONTHLY')?.max_amount || '200000.00';
-
     const dailyUsed = fromPaisa(dailyUsedPaisa);
     const monthlyUsed = fromPaisa(monthlyUsedPaisa);
 
-    const dailyRemaining = subtractMoney(dailyLimit, dailyUsed);
-    const monthlyRemaining = subtractMoney(monthlyLimit, monthlyUsed);
+    const resolveBand = (limitType, tierKeyName, used = null) => {
+      const adminMax = limits.find((l) => l.limit_type === limitType)?.max_amount ?? null;
+      const globalMax = globalTier ? globalTier[tierKeyName] : null;
+      const ceilingMax = adminMax ?? globalMax;
+      if (ceilingMax == null) return null;
+
+      const selfMax = selfLimits.find((l) => l.limit_type === limitType)?.max_amount ?? null;
+      const effectiveMax =
+        selfMax != null && compareMoney(selfMax, ceilingMax) < 0 ? selfMax : ceilingMax;
+
+      if (used === null) {
+        return {
+          max: effectiveMax,
+          remaining: effectiveMax,
+          global_max: globalMax,
+          admin_max: adminMax,
+          self_max: selfMax,
+          ceiling_max: ceilingMax,
+        };
+      }
+      const rem = subtractMoney(effectiveMax, used);
+      return {
+        max: effectiveMax,
+        used,
+        remaining: compareMoney(rem, '0.00') < 0 ? '0.00' : rem,
+        global_max: globalMax,
+        admin_max: adminMax,
+        self_max: selfMax,
+        ceiling_max: ceilingMax,
+      };
+    };
 
     return {
-      per_txn: { max: perTxnLimit, remaining: perTxnLimit },
-      daily: {
-        max: dailyLimit,
-        used: dailyUsed,
-        remaining: compareMoney(dailyRemaining, '0.00') < 0 ? '0.00' : dailyRemaining,
-      },
-      monthly: {
-        max: monthlyLimit,
-        used: monthlyUsed,
-        remaining: compareMoney(monthlyRemaining, '0.00') < 0 ? '0.00' : monthlyRemaining,
-      },
+      per_txn: resolveBand('PER_TXN', 'per_txn', null),
+      daily: resolveBand('DAILY', 'daily', dailyUsed),
+      monthly: resolveBand('MONTHLY', 'monthly', monthlyUsed),
     };
   }
 

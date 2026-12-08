@@ -26,9 +26,11 @@ export default function SendMoneyPage() {
 
   // 3-step state: 0 = Enter details, 1 = Review, 2 = Result
   const [step, setStep] = useState(0);
+  const [transferMode, setTransferMode] = useState('EXTERNAL'); // 'EXTERNAL' | 'SELF'
 
   // Form state
   const [fromWalletId, setFromWalletId] = useState('');
+  const [toWalletId, setToWalletId] = useState('');
   const [recipientWalletNo, setRecipientWalletNo] = useState('');
   const [recipientLookup, setRecipientLookup] = useState(null);
   const [lookupLoading, setLookupLoading] = useState(false);
@@ -66,7 +68,19 @@ export default function SendMoneyPage() {
     }
   }, [wallets, fromWalletId]);
 
+  const activeWallets = (wallets || []).filter((w) => w.status === 'ACTIVE');
+  const canSelfTransfer = activeWallets.length >= 2;
   const selectedWallet = wallets?.find((w) => String(w.wallet_id) === String(fromWalletId));
+  const selectedOwnDestWallet = wallets?.find((w) => String(w.wallet_id) === String(toWalletId));
+
+  useEffect(() => {
+    if (transferMode === 'SELF' && wallets && wallets.length > 0) {
+      const candidate = activeWallets.find((w) => String(w.wallet_id) !== String(fromWalletId));
+      if (!toWalletId || String(toWalletId) === String(fromWalletId)) {
+        setToWalletId(candidate ? String(candidate.wallet_id) : '');
+      }
+    }
+  }, [transferMode, fromWalletId, wallets]);
 
   // Recipient verification lookup
   const handleCheckRecipient = async (walletNoToCheck = recipientWalletNo) => {
@@ -109,10 +123,18 @@ export default function SendMoneyPage() {
   const validateStep1 = () => {
     const errs = {};
     if (!fromWalletId) errs.fromWalletId = 'Select a source wallet.';
-    if (!recipientWalletNo) {
-      errs.recipientWalletNo = 'Recipient wallet number is required.';
-    } else if (!isValidWalletNo(recipientWalletNo)) {
-      errs.recipientWalletNo = 'Enter a valid wallet number (e.g. 01XXXXXXXXX, W12345678, or AG-DHK-001).';
+    if (transferMode === 'SELF') {
+      if (!toWalletId) {
+        errs.toWalletId = 'Select a destination wallet.';
+      } else if (String(toWalletId) === String(fromWalletId)) {
+        errs.toWalletId = 'Source and destination wallets must be different.';
+      }
+    } else {
+      if (!recipientWalletNo) {
+        errs.recipientWalletNo = 'Recipient wallet number is required.';
+      } else if (!isValidWalletNo(recipientWalletNo)) {
+        errs.recipientWalletNo = 'Enter a valid wallet number (e.g. 01XXXXXXXXX, W12345678, or AG-DHK-001).';
+      }
     }
     if (!amount) {
       errs.amount = 'Amount is required.';
@@ -130,7 +152,8 @@ export default function SendMoneyPage() {
 
     setQuoteLoading(true);
     try {
-      const quote = await txApi.quote({ type: 'SEND_MONEY', amount });
+      const quoteType = transferMode === 'SELF' ? 'SELF_TRANSFER' : 'SEND_MONEY';
+      const quote = await txApi.quote({ type: quoteType, amount });
       setQuoteData(quote);
       setStep(1); // Proceed to review step
     } catch (err) {
@@ -143,16 +166,26 @@ export default function SendMoneyPage() {
   const handleConfirmSend = async () => {
     setSubmitting(true);
     try {
-      const res = await txApi.send({
-        fromWalletId,
-        toWalletNo: recipientWalletNo.trim(),
-        amount,
-        note: note.trim(),
-        idempotencyKey: idempotencyKeyRef.current,
-      });
+      const res =
+        transferMode === 'SELF'
+          ? await txApi.selfTransfer({
+              fromWalletId,
+              toWalletId,
+              amount,
+              note: note.trim(),
+              idempotencyKey: idempotencyKeyRef.current,
+            })
+          : await txApi.send({
+              fromWalletId,
+              toWalletNo: recipientWalletNo.trim(),
+              amount,
+              note: note.trim(),
+              idempotencyKey: idempotencyKeyRef.current,
+            });
       setResult({ status: 'COMPLETED', data: res });
       setStep(2); // Result step
     } catch (err) {
+      idempotencyKeyRef.current = crypto.randomUUID();
       setResult({ status: 'FAILED', error: err });
       setStep(2);
     } finally {
@@ -165,6 +198,7 @@ export default function SendMoneyPage() {
     setAmount('');
     setNote('');
     setRecipientWalletNo('');
+    setToWalletId('');
     setRecipientLookup(null);
     setSelectedBeneficiary('');
     setFormErrors({});
@@ -211,6 +245,44 @@ export default function SendMoneyPage() {
       {/* Step 0: Input Form */}
       {step === 0 && (
         <Card title="Payment details">
+          <div className="mb-4 flex rounded-[6px] border border-border bg-surface-subtle p-1 gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setTransferMode('EXTERNAL');
+                setFormErrors({});
+              }}
+              className={`flex-1 py-1.5 px-3 rounded-[4px] text-13 font-medium transition-colors ${
+                transferMode === 'EXTERNAL'
+                  ? 'bg-surface text-text shadow-sm'
+                  : 'text-text-muted hover:text-text'
+              }`}
+            >
+              To another user
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!canSelfTransfer) return;
+                setTransferMode('SELF');
+                setFormErrors({});
+              }}
+              disabled={!canSelfTransfer}
+              title={
+                !canSelfTransfer
+                  ? 'Open a second personal wallet on My Wallets to transfer between own wallets'
+                  : undefined
+              }
+              className={`flex-1 py-1.5 px-3 rounded-[4px] text-13 font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                transferMode === 'SELF'
+                  ? 'bg-surface text-text shadow-sm'
+                  : 'text-text-muted hover:text-text'
+              }`}
+            >
+              Between my wallets (No fee)
+            </button>
+          </div>
+
           <form onSubmit={handleProceedToReview} className="space-y-4" noValidate>
             {formErrors.general && (
               <div className="p-3 rounded-[6px] bg-danger-bg text-12 text-danger">
@@ -227,73 +299,94 @@ export default function SendMoneyPage() {
               error={formErrors.fromWalletId}
               required
             >
-              {wallets?.map((w) => (
+              {(transferMode === 'SELF' ? activeWallets : wallets)?.map((w) => (
                 <option key={w.wallet_id} value={w.wallet_id}>
                   {w.label} ({w.wallet_no}) — Available: {formatMoney(w.balance)}
                 </option>
               ))}
             </Select>
 
-            {/* Beneficiaries shortcut */}
-            {beneficiaries && beneficiaries.length > 0 && (
+            {transferMode === 'SELF' ? (
               <Select
-                label="Choose saved beneficiary"
-                value={selectedBeneficiary}
-                onChange={handleBeneficiarySelect}
-                placeholder="Select a saved beneficiary (optional)"
+                label="To my wallet"
+                name="toWalletId"
+                value={toWalletId}
+                onChange={(e) => setToWalletId(e.target.value)}
+                error={formErrors.toWalletId}
+                required
               >
-                {beneficiaries.map((b) => (
-                  <option key={b.beneficiary_id} value={b.beneficiary_id}>
-                    {b.nickname} ({b.wallet_no})
-                  </option>
-                ))}
+                {activeWallets
+                  .filter((w) => String(w.wallet_id) !== String(fromWalletId))
+                  .map((w) => (
+                    <option key={w.wallet_id} value={w.wallet_id}>
+                      {w.label} ({w.wallet_no}) — Available: {formatMoney(w.balance)}
+                    </option>
+                  ))}
               </Select>
-            )}
+            ) : (
+              <>
+                {/* Beneficiaries shortcut */}
+                {beneficiaries && beneficiaries.length > 0 && (
+                  <Select
+                    label="Choose saved beneficiary"
+                    value={selectedBeneficiary}
+                    onChange={handleBeneficiarySelect}
+                    placeholder="Select a saved beneficiary (optional)"
+                  >
+                    {beneficiaries.map((b) => (
+                      <option key={b.beneficiary_id} value={b.beneficiary_id}>
+                        {b.nickname} ({b.wallet_no})
+                      </option>
+                    ))}
+                  </Select>
+                )}
 
-            {/* Recipient Wallet + Check Lookup */}
-            <div>
-              <div className="flex items-end gap-2">
-                <Input
-                  label="Recipient wallet number"
-                  name="recipientWalletNo"
-                  type="text"
-                  value={recipientWalletNo}
-                  onChange={(e) => {
-                    lookupRequestIdRef.current++;
-                    setLookupLoading(false);
-                    setRecipientWalletNo(e.target.value);
-                    setRecipientLookup(null);
-                    setLookupError('');
-                  }}
-                  placeholder="01XXXXXXXXX"
-                  error={formErrors.recipientWalletNo || lookupError}
-                  className="flex-1"
-                  required
-                />
-                <Button
-                  variant="secondary"
-                  size="md"
-                  type="button"
-                  onClick={() => handleCheckRecipient()}
-                  loading={lookupLoading}
-                  loadingText="Checking..."
-                  disabled={!recipientWalletNo}
-                  className="mb-0.5"
-                >
-                  Check
-                </Button>
-              </div>
+                {/* Recipient Wallet + Check Lookup */}
+                <div>
+                  <div className="flex items-end gap-2">
+                    <Input
+                      label="Recipient wallet number"
+                      name="recipientWalletNo"
+                      type="text"
+                      value={recipientWalletNo}
+                      onChange={(e) => {
+                        lookupRequestIdRef.current++;
+                        setLookupLoading(false);
+                        setRecipientWalletNo(e.target.value);
+                        setRecipientLookup(null);
+                        setLookupError('');
+                      }}
+                      placeholder="01XXXXXXXXX"
+                      error={formErrors.recipientWalletNo || lookupError}
+                      className="flex-1"
+                      required
+                    />
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      type="button"
+                      onClick={() => handleCheckRecipient()}
+                      loading={lookupLoading}
+                      loadingText="Checking..."
+                      disabled={!recipientWalletNo}
+                      className="mb-0.5"
+                    >
+                      Check
+                    </Button>
+                  </div>
 
-              {/* Masked name indicator */}
-              {recipientLookup && (
-                <div className="mt-1.5 p-2 rounded-[6px] bg-surface-subtle border border-border text-12 text-text flex items-center justify-between">
-                  <span>
-                    Recipient: <strong className="font-medium">{recipientLookup.masked_name}</strong>
-                  </span>
-                  <span className="text-success font-medium">Verified account</span>
+                  {/* Masked name indicator */}
+                  {recipientLookup && (
+                    <div className="mt-1.5 p-2 rounded-[6px] bg-surface-subtle border border-border text-12 text-text flex items-center justify-between">
+                      <span>
+                        Recipient: <strong className="font-medium">{recipientLookup.masked_name}</strong>
+                      </span>
+                      <span className="text-success font-medium">Verified account</span>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
 
             {/* Amount */}
             <Input
@@ -304,7 +397,11 @@ export default function SendMoneyPage() {
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
-              hint="Fee: ৳ 5.00 flat"
+              hint={
+                transferMode === 'SELF'
+                  ? 'Fee: ৳ 0.00 (Free between your own wallets)'
+                  : 'Fee: ৳ 5.00 flat'
+              }
               error={formErrors.amount}
               required
             />
@@ -347,11 +444,15 @@ export default function SendMoneyPage() {
               value={`${selectedWallet?.label} (${selectedWallet?.wallet_no})`}
             />
             <KeyValueRow
-              label="Recipient"
+              label={transferMode === 'SELF' ? 'To wallet' : 'Recipient'}
               value={
-                recipientLookup ? `${recipientLookup.masked_name} (${recipientWalletNo})` : recipientWalletNo
+                transferMode === 'SELF'
+                  ? `${selectedOwnDestWallet?.label} (${selectedOwnDestWallet?.wallet_no})`
+                  : recipientLookup
+                    ? `${recipientLookup.masked_name} (${recipientWalletNo})`
+                    : recipientWalletNo
               }
-              mono={!recipientLookup}
+              mono={transferMode !== 'SELF' && !recipientLookup}
             />
             <KeyValueRow
               label="Transfer amount"
@@ -421,8 +522,14 @@ export default function SendMoneyPage() {
 
               <KeyValue className="text-left">
                 <KeyValueRow
-                  label="Recipient"
-                  value={recipientLookup ? `${recipientLookup.masked_name} (${recipientWalletNo})` : recipientWalletNo}
+                  label={transferMode === 'SELF' ? 'To wallet' : 'Recipient'}
+                  value={
+                    transferMode === 'SELF'
+                      ? `${selectedOwnDestWallet?.label} (${selectedOwnDestWallet?.wallet_no})`
+                      : recipientLookup
+                        ? `${recipientLookup.masked_name} (${recipientWalletNo})`
+                        : recipientWalletNo
+                  }
                 />
                 <KeyValueRow
                   label="Fee charged"

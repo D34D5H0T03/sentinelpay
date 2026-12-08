@@ -1,6 +1,9 @@
 import { z } from "zod";
 
+import { LIMIT_TYPES } from "../../lib/constants.js";
+import { toPaisa } from "../../lib/money.js";
 import {
+  moneyInputSchema,
   optionalDateSchema,
   optionalPositiveIntSchema,
   positiveIdSchema,
@@ -47,5 +50,37 @@ export const openWalletSchema = z
 export const renameWalletSchema = z
   .object({
     label: walletLabelSchema,
+  })
+  .strict();
+
+const nullablePositiveMoneySchema = z.preprocess(
+  (value) => (value === "" ? null : value),
+  moneyInputSchema
+    .refine((value) => toPaisa(value) > 0, "Limit amount must be greater than zero.")
+    .nullable()
+    .optional(),
+);
+
+export const selfWalletLimitsSchema = z
+  .object({
+    perTxn: nullablePositiveMoneySchema,
+    daily: nullablePositiveMoneySchema,
+    monthly: nullablePositiveMoneySchema,
+  })
+  .strict()
+  .refine(
+    (body) =>
+      body.perTxn !== undefined ||
+      body.daily !== undefined ||
+      body.monthly !== undefined,
+    {
+      message: "Provide at least one limit value to update.",
+    },
+  );
+
+export const selfLimitTypeParamsSchema = z
+  .object({
+    id: positiveIdSchema("Wallet ID"),
+    type: z.enum(Object.values(LIMIT_TYPES)),
   })
   .strict();

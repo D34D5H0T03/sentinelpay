@@ -42,6 +42,7 @@ export const LIMIT_TYPES = Object.freeze({
 
 export const TXN_TYPES = Object.freeze({
   SEND_MONEY: 'SEND_MONEY',
+  SELF_TRANSFER: 'SELF_TRANSFER',
   CASH_IN: 'CASH_IN',
   CASH_OUT: 'CASH_OUT',
   FLOAT_LOAD: 'FLOAT_LOAD',
@@ -106,6 +107,21 @@ export const CASE_EVENT_TYPES = Object.freeze({
   ASSIGNED: 'ASSIGNED',
   STATUS_CHANGE: 'STATUS_CHANGE',
   CLOSED: 'CLOSED'
+});
+
+export const SUPPORT_REQUEST_TYPES = Object.freeze({
+  TRANSACTION_REVERSAL: 'TRANSACTION_REVERSAL',
+  FRAUD_CHECK: 'FRAUD_CHECK',
+  KYC_REVIEW: 'KYC_REVIEW',
+  LIMIT_INCREASE: 'LIMIT_INCREASE',
+  WALLET_UNFREEZE: 'WALLET_UNFREEZE'
+});
+
+export const SUPPORT_REQUEST_STATUSES = Object.freeze({
+  OPEN: 'OPEN',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  CANCELLED: 'CANCELLED'
 });
 
 // Authentication cookie configuration.

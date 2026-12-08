@@ -255,11 +255,13 @@ export default function FeeRulesPage() {
             onChange={(e) => setRuleForm({ ...ruleForm, type_code: e.target.value })}
             required
           >
-            {Object.entries(TRANSACTION_TYPES).map(([k, v]) => (
-              <option key={k} value={v}>
-                {TRANSACTION_TYPE_LABELS[v] || v}
-              </option>
-            ))}
+            {Object.entries(TRANSACTION_TYPES)
+              .filter(([, v]) => v !== 'SELF_TRANSFER' && v !== 'REVERSAL')
+              .map(([k, v]) => (
+                <option key={k} value={v}>
+                  {TRANSACTION_TYPE_LABELS[v] || v}
+                </option>
+              ))}
           </Select>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

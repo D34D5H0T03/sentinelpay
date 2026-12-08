@@ -304,23 +304,30 @@ export const INITIAL_LEDGER_ACCOUNTS = [
   },
 ];
 
-export const INITIAL_WALLET_LIMITS = [
-  { wallet_id: 1, limit_type: 'PER_TXN', max_amount: '25000.00', effective_from: '2026-01-01', effective_to: null },
-  { wallet_id: 1, limit_type: 'DAILY', max_amount: '50000.00', effective_from: '2026-01-01', effective_to: null },
-  { wallet_id: 1, limit_type: 'MONTHLY', max_amount: '200000.00', effective_from: '2026-01-01', effective_to: null },
+export const INITIAL_GLOBAL_WALLET_LIMITS = {
+  UNVERIFIED: {
+    per_txn: '5000.00',
+    daily: '10000.00',
+    monthly: '30000.00',
+    updated_at: '2026-01-01T00:00:00Z',
+  },
+  VERIFIED: {
+    per_txn: '25000.00',
+    daily: '50000.00',
+    monthly: '200000.00',
+    updated_at: '2026-01-01T00:00:00Z',
+  },
+  REJECTED: {
+    per_txn: '5000.00',
+    daily: '10000.00',
+    monthly: '30000.00',
+    updated_at: '2026-01-01T00:00:00Z',
+  },
+};
 
-  { wallet_id: 2, limit_type: 'PER_TXN', max_amount: '25000.00', effective_from: '2026-01-01', effective_to: null },
-  { wallet_id: 2, limit_type: 'DAILY', max_amount: '50000.00', effective_from: '2026-01-01', effective_to: null },
-  { wallet_id: 2, limit_type: 'MONTHLY', max_amount: '200000.00', effective_from: '2026-01-01', effective_to: null },
+export const INITIAL_WALLET_LIMITS = [];
 
-  { wallet_id: 3, limit_type: 'PER_TXN', max_amount: '25000.00', effective_from: '2026-01-01', effective_to: null },
-  { wallet_id: 3, limit_type: 'DAILY', max_amount: '50000.00', effective_from: '2026-01-01', effective_to: null },
-  { wallet_id: 3, limit_type: 'MONTHLY', max_amount: '200000.00', effective_from: '2026-01-01', effective_to: null },
-
-  { wallet_id: 4, limit_type: 'PER_TXN', max_amount: '25000.00', effective_from: '2026-01-01', effective_to: null },
-  { wallet_id: 4, limit_type: 'DAILY', max_amount: '50000.00', effective_from: '2026-01-01', effective_to: null },
-  { wallet_id: 4, limit_type: 'MONTHLY', max_amount: '200000.00', effective_from: '2026-01-01', effective_to: null },
-];
+export const INITIAL_SUPPORT_REQUESTS = [];
 
 export const INITIAL_FEE_RULES = [
   {

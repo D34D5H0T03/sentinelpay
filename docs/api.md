@@ -76,7 +76,7 @@ Backend errors always serialize as:
 - **Holder Types:** `CUSTOMER`, `AGENT`
 - **KYC Statuses:** `UNVERIFIED`, `VERIFIED`, `REJECTED`
 - **Wallet Types / Statuses / Limits:** `PERSONAL | AGENT_FLOAT` / `ACTIVE | FROZEN | CLOSED` / `PER_TXN | DAILY | MONTHLY`
-- **Transaction Types / Statuses:** `SEND_MONEY | CASH_IN | CASH_OUT | FLOAT_LOAD | REVERSAL` / `INITIATED | COMPLETED | FAILED | REVERSED`
+- **Transaction Types / Statuses:** `SEND_MONEY | SELF_TRANSFER | CASH_IN | CASH_OUT | FLOAT_LOAD | REVERSAL` / `INITIATED | COMPLETED | FAILED | REVERSED`
 - **Risk Rules / Severities / Alert Statuses:** `VELOCITY | STRUCTURING | RAPID_IN_OUT` / `LOW | MEDIUM | HIGH` / `OPEN | IN_CASE | DISMISSED | CONFIRMED`
 - **Fraud Case Statuses / Outcomes:** `OPEN | INVESTIGATING | CLOSED` / `CONFIRMED_FRAUD | FALSE_POSITIVE | INCONCLUSIVE`
 
@@ -112,10 +112,13 @@ Backend errors always serialize as:
 | Method & Path | Access | Query / Body | Backend Response -> Frontend Adapted Shape |
 |---|---|---|---|
 | `GET /api/wallets` | `CUSTOMER` | — | **Array** of `{ walletId, holderId, walletNo, label, status, walletType, openedAt, closedAt, balance }` -> UI `snake_case` keys |
-| `POST /api/wallets` | `CUSTOMER` | `{ label }` (1–50 chars) | `201` created wallet summary (`W` + 8 digits, `"0.00"` balance, 3 default limits) |
+| `POST /api/wallets` | `CUSTOMER` | `{ label }` (1–50 chars) | `201` created wallet summary (`W` + 8 digits, `"0.00"` balance; inherits global KYC-tier limits) |
 | `PATCH /api/wallets/:id` | `CUSTOMER` | `{ label }` (1–50 chars; non-`CLOSED`) | `200` updated wallet summary (`422 SOURCE_WALLET_NOT_ACTIVE` if `CLOSED`) |
+| `GET /api/wallets/global-limits` | Authenticated | — | `200 { UNVERIFIED, VERIFIED, REJECTED }` -> `{ [tier]: { per_txn, daily, monthly, updated_at } }` |
 | `GET /api/wallets/lookup` | Authenticated | `?walletNo=` (`^[A-Za-z0-9-]{5,30}$`) | `200 { walletId, walletNo, status, walletType, maskedName }` -> UI `{ wallet_id, wallet_no, status, wallet_type, masked_name }` |
-| `GET /api/wallets/:id` | `CUSTOMER` (own), `ADMIN`, `AUDITOR` | — | `200` wallet + `limits: { perTxn: { max, remaining }, daily: { max, used, remaining }, monthly: { max, used, remaining } }`, `holder: { fullName, phone, kycStatus }` -> UI `limits: { per_txn, daily, monthly }`, `holder: { name, phone, kyc_status }` |
+| `GET /api/wallets/:id` | `CUSTOMER` (own), `ADMIN`, `AUDITOR` | — | `200` wallet + `limits: { perTxn, daily, monthly }` (`null` on `AGENT_FLOAT` unless overridden; each band includes `max`, `remaining`, `used?`, `globalMax`, `adminMax`, `selfMax`, `ceilingMax`), `holder: { fullName, phone, kycStatus }` -> UI `limits: { per_txn, daily, monthly }`, `holder: { name, phone, kyc_status }` |
+| `PUT /api/wallets/:id/self-limits` | `CUSTOMER` (own non-`CLOSED` `PERSONAL`) | `{ perTxn?, daily?, monthly? }` (money > 0 or `null`/empty to clear; must be `<= ceiling` and `perTxn <= daily <= monthly`) | `200` updated wallet detail (`getWallet`) |
+| `DELETE /api/wallets/:id/self-limits/:type` | `CUSTOMER` (own non-`CLOSED` `PERSONAL`) | `type` in `PER_TXN \| DAILY \| MONTHLY` | `200` clears personal cap for `:type` and returns updated wallet detail |
 | `GET /api/wallets/:id/statement` | `CUSTOMER` (own), `ADMIN`, `AUDITOR` | `?from=&to=&page=&pageSize=` (`from <= to`) | Paginated items: `{ entryId, transactionId, postedAt, referenceNo, txnType, description, side, amount, debit, credit, counterparty, runningBalance }` -> UI `snake_case` statement rows |
 
 ---
@@ -137,6 +140,7 @@ Backend errors always serialize as:
 |---|---|---|---|
 | `GET /api/transactions/quote` | Authenticated | `?type=&amount=` | `200 { type, amount, fee, total }` -> UI `{ type, amount, fee, total_debit }` |
 | `POST /api/transactions/send` | `CUSTOMER` | `{ fromWalletId, toWalletNo, amount, note?, idempotencyKey }` | `201` (or `200` replay) transaction DTO -> UI `adaptTransaction` (`transaction_id`, `reference_no`, `type_code`, `fee_amount`, `source_ref`, `dest_ref`, ...) |
+| `POST /api/transactions/self-transfer` | `CUSTOMER` | `{ fromWalletId, toWalletId, amount, note?, idempotencyKey }` (`fromWalletId !== toWalletId`; both owned by caller; fee `0.00`, limit-exempt) | `201` (or `200` replay) adapted transaction DTO (`type_code: "SELF_TRANSFER"`, `fee_amount: "0.00"`) |
 | `GET /api/transactions` | `CUSTOMER` | `?walletId=&type=&status=&from=&to=&search=&page=&pageSize=` (`search <= 40`, `from <= to`) | Paginated adapted transaction list |
 | `GET /api/transactions/:id` | `CUSTOMER` (party), `AGENT` (party), `ADMIN`, `AUDITOR`, `FRAUD_ANALYST` (alert-linked) | — | Detail DTO + `sourceHolder`, `destHolder`, `history: [{ historyId, fromStatus, toStatus, reason, changedAt }]`, `reversalTransaction: { transactionId, referenceNo } \| null` -> UI receipt object + formatted timeline `history` |
 
@@ -194,8 +198,10 @@ Backend errors always serialize as:
 | `POST /api/admin/wallets/:id/limits` | `ADMIN` | `{ limitType, maxAmount, effectiveFrom, effectiveTo? }` | `201` adapted limit (`409` on overlap) |
 | `PATCH /api/admin/wallets/:id/limits` | `ADMIN` | `{ limitType, effectiveFrom, effectiveTo? }` | `200` adapted limit |
 | `DELETE /api/admin/wallets/:id/limits/:type/:from` | `ADMIN` | — | `200` deletes unstarted future limit (`effectiveFrom > CURDATE()`; `409` otherwise) |
+| `GET /api/admin/global-limits` | `ADMIN` | — | `200 { UNVERIFIED, VERIFIED, REJECTED }` -> `{ [tier]: { per_txn, daily, monthly, updated_at } }` |
+| `PUT /api/admin/global-limits/:kycStatus` | `ADMIN` | `{ perTxn, daily, monthly }` (`kycStatus` in `UNVERIFIED \| VERIFIED \| REJECTED`; `0 < perTxn <= daily <= monthly`) | `200 { kycStatus, perTxn, daily, monthly, updatedAt }` (`UPDATE_GLOBAL_WALLET_LIMITS` audit log) |
 | `GET /api/admin/fee-rules` | `ADMIN` | — | **Array** of `adaptFeeRule` |
-| `POST /api/admin/fee-rules` | `ADMIN` | `{ typeCode, minAmount, maxAmount, feeFlat, feePercent, effectiveFrom, effectiveTo? }` | `201` adapted fee rule (`409` on bracket/date overlap) |
+| `POST /api/admin/fee-rules` | `ADMIN` | `{ typeCode, minAmount, maxAmount, feeFlat, feePercent, effectiveFrom, effectiveTo? }` (`typeCode` excludes `SELF_TRANSFER` and `REVERSAL`) | `201` adapted fee rule (`409` on bracket/date overlap) |
 | `PATCH /api/admin/fee-rules/:id` | `ADMIN` | Same optional fields | `200` adapted fee rule |
 | `DELETE /api/admin/fee-rules/:id` | `ADMIN` | — | `200 { deleted: true }` |
 | `GET /api/risk-rules` | `ADMIN`, `FRAUD_ANALYST`, `AUDITOR` | — | **Array** of `adaptRiskRule` (`rule_id`, `rule_code`, `description`, `severity`, `is_active`, `params`) |
@@ -213,16 +219,29 @@ Backend errors always serialize as:
 
 ---
 
+### 4.10 Support Requests (`src/api/support.js`, `support.routes.js`)
+
+| Method & Path | Access | Query / Body | Backend Response -> Frontend Adapted Shape |
+|---|---|---|---|
+| `GET /api/support-requests` | `CUSTOMER` | `?status=&requestType=&page=&pageSize=` | Paginated `adaptSupportRequest` (`request_id`, `request_no`, `request_type`, `status`, `reason`, `resolution_note`, linked IDs/refs) |
+| `POST /api/support-requests` | `CUSTOMER` | `{ requestType, reason, walletId?, transactionId?, limitType?, requestedAmount? }` | `201` created support request (`409` on duplicate `OPEN` request for same target) |
+| `PATCH /api/support-requests/:id/cancel` | `CUSTOMER` | — | `200` cancelled support request (`409` if not `OPEN`) |
+| `GET /api/support-requests/queue` | `ADMIN`, `FRAUD_ANALYST` | `?status=&requestType=&search=&page=&pageSize=` | Paginated queue (`FRAUD_ANALYST` filtered strictly to `FRAUD_CHECK`) |
+| `PATCH /api/support-requests/:id/resolve` | `ADMIN`, `FRAUD_ANALYST` | `{ decision: "APPROVED" \| "REJECTED", resolutionNote, executeAction?, effectiveTo? }` | `200` resolved request (when `executeAction=true`, runs KYC verification, wallet unfreeze, limit override, fraud case creation, or `sp_reverse_transaction`) |
+
+---
+
 ## 5. Frontend Route Access Matrix (`frontend/src/routes.jsx`)
 
 | Route Scope | Allowed Roles | Sidebar Visibility |
 |---|---|---|
-| `/dashboard`, `/wallets`, `/send`, `/transactions`, `/beneficiaries` | `CUSTOMER` | `CUSTOMER` |
+| `/dashboard`, `/wallets`, `/send`, `/transactions`, `/beneficiaries`, `/support` | `CUSTOMER` | `CUSTOMER` |
 | `/wallets/:id` | `CUSTOMER`, `ADMIN`, `AUDITOR` | Linked from My Wallets & Admin Wallets |
 | `/transactions/:id` | All 5 roles (`CUSTOMER`, `AGENT`, `FRAUD_ANALYST`, `ADMIN`, `AUDITOR`) | Linked from tables & alert windows |
 | `/profile` | All 5 authenticated roles | Topbar user menu (+ `CUSTOMER` sidebar) |
 | `/agent`, `/agent/cash-in`, `/agent/cash-out`, `/agent/history` | `AGENT` | `AGENT` |
 | `/fraud/alerts`, `/fraud/alerts/:id`, `/fraud/cases`, `/fraud/cases/:id`, `/fraud/analytics` | `FRAUD_ANALYST`, `ADMIN` | `FRAUD_ANALYST` (mutations gated to `FRAUD_ANALYST` except `/fraud/run`) |
+| `/admin/support` | `ADMIN`, `FRAUD_ANALYST` | `ADMIN`, `FRAUD_ANALYST` (`FRAUD_ANALYST` scoped to `FRAUD_CHECK`) |
 | `/admin`, `/admin/users`, `/admin/users/:id`, `/admin/holders`, `/admin/agents`, `/admin/wallets`, `/admin/fees`, `/admin/risk-rules` | `ADMIN` | `ADMIN` |
 | `/admin/transactions`, `/admin/ledger`, `/admin/reports`, `/admin/audit` | `ADMIN`, `AUDITOR` | `ADMIN`, `AUDITOR` (`Reverse` action gated to `ADMIN`) |
 
@@ -231,6 +250,6 @@ Backend errors always serialize as:
 ## 6. Integration Reconciliation Summary
 
 All discrepancies previously listed in the pre-integration reconciliation matrix have been resolved:
-1. **Path & Method Alignment:** `src/api/*.js` targets exact Express paths (`POST /wallets`, `PATCH /beneficiaries/:id`, `GET /transactions/quote`, `GET /agent/customers/lookup`, `GET /agent/transactions`, `POST /fraud/run`, `PATCH /admin/users/:id`, `PUT /admin/users/:id/roles`, `POST /admin/users`, `PATCH /admin/holders/:id/kyc`, `PATCH /admin/wallets/:id/limits`, `DELETE /admin/wallets/:id/limits/:type/:from`, `PATCH /admin/fee-rules/:id`, `/risk-rules*`, `/ledger/*`, `/audit-logs`, `/reports/*`).
+1. **Path & Method Alignment:** `src/api/*.js` targets exact Express paths (`POST /wallets`, `GET /wallets/global-limits`, `PUT /wallets/:id/self-limits`, `DELETE /wallets/:id/self-limits/:type`, `PATCH /beneficiaries/:id`, `GET /transactions/quote`, `GET /agent/customers/lookup`, `GET /agent/transactions`, `POST /fraud/run`, `GET/POST /support-requests`, `PATCH /support-requests/:id/cancel`, `GET /support-requests/queue`, `PATCH /support-requests/:id/resolve`, `PATCH /admin/users/:id`, `PUT /admin/users/:id/roles`, `POST /admin/users`, `PATCH /admin/holders/:id/kyc`, `GET /admin/global-limits`, `PUT /admin/global-limits/:kycStatus`, `PATCH /admin/wallets/:id/limits`, `DELETE /admin/wallets/:id/limits/:type/:from`, `PATCH /admin/fee-rules/:id`, `/risk-rules*`, `/ledger/*`, `/audit-logs`, `/reports/*`).
 2. **DTO Translation & Validation:** Live adapters handle `camelCase` <-> `snake_case`, send `holder_id` for KYC/agent edits, pass `idempotencyKey` on float loads, unpack `VALIDATION_ERROR` details via `getErrorMessage`, and align client bounds (`password` UTF-8 bytes, Dhaka `dateOfBirth`, `W...` wallet numbers, `from <= to`, 366-day report spans).
 3. **Previously Stubbed / Unwired Flows:** `ProfilePage.jsx` (`PATCH /me` + `PATCH /me/password`), `CashOutPage.jsx` (`GET /transactions/quote`), `CaseDetailPage.jsx` (live analyst list from `/fraud/stats` + `INVESTIGATING` transition), `MyWalletsPage.jsx` (wallet rename), `AgentsListPage.jsx` (edit agent), `WalletsListPage.jsx` (limit dates + delete future limits), `HoldersKycPage.jsx`, and `ReportsPage.jsx` are all wired to live backend endpoints.

@@ -74,6 +74,7 @@ export const CASE_OUTCOME_LABELS = {
 
 export const TRANSACTION_TYPES = {
   SEND_MONEY: 'SEND_MONEY',
+  SELF_TRANSFER: 'SELF_TRANSFER',
   CASH_IN: 'CASH_IN',
   CASH_OUT: 'CASH_OUT',
   FLOAT_LOAD: 'FLOAT_LOAD',
@@ -82,6 +83,7 @@ export const TRANSACTION_TYPES = {
 
 export const TRANSACTION_TYPE_LABELS = {
   SEND_MONEY: 'Send money',
+  SELF_TRANSFER: 'Own wallet transfer',
   CASH_IN: 'Cash in',
   CASH_OUT: 'Cash out',
   FLOAT_LOAD: 'Float load',
@@ -110,4 +112,27 @@ export const LIMIT_TYPE_LABELS = {
   PER_TXN: 'Per transaction',
   DAILY: 'Daily',
   MONTHLY: 'Monthly',
+};
+
+export const SUPPORT_REQUEST_TYPES = {
+  TRANSACTION_REVERSAL: 'TRANSACTION_REVERSAL',
+  FRAUD_CHECK: 'FRAUD_CHECK',
+  KYC_REVIEW: 'KYC_REVIEW',
+  LIMIT_INCREASE: 'LIMIT_INCREASE',
+  WALLET_UNFREEZE: 'WALLET_UNFREEZE',
+};
+
+export const SUPPORT_REQUEST_TYPE_LABELS = {
+  TRANSACTION_REVERSAL: 'Transaction reversal',
+  FRAUD_CHECK: 'Fraud check',
+  KYC_REVIEW: 'KYC verification',
+  LIMIT_INCREASE: 'Limit increase',
+  WALLET_UNFREEZE: 'Wallet unfreeze',
+};
+
+export const SUPPORT_REQUEST_STATUSES = {
+  OPEN: 'OPEN',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  CANCELLED: 'CANCELLED',
 };

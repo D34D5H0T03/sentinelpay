@@ -18,6 +18,8 @@ import {
   CASE_STATUSES,
   CASE_OUTCOMES,
   CASE_EVENT_TYPES,
+  SUPPORT_REQUEST_TYPES,
+  SUPPORT_REQUEST_STATUSES,
 } from "../../lib/constants.js";
 
 import {
@@ -64,6 +66,8 @@ export async function getReferenceData() {
       caseStatuses: Object.values(CASE_STATUSES),
       caseOutcomes: Object.values(CASE_OUTCOMES),
       caseEventTypes: Object.values(CASE_EVENT_TYPES),
+      supportRequestTypes: Object.values(SUPPORT_REQUEST_TYPES),
+      supportRequestStatuses: Object.values(SUPPORT_REQUEST_STATUSES),
     },
   };
 }

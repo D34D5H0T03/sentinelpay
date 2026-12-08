@@ -13,7 +13,7 @@ SentinelPay is a simulated mobile financial service (MFS) built for university d
 
 | Layer / Milestone | Status | Summary |
 |---|---|---|
-| **Database Schema, Triggers, Views, Reference & Demo Data** | Implemented | 23 InnoDB tables, 14 triggers, 3 views, `fn_quote_fee`, 3 stored procedures (`sp_post_transfer`, `sp_reverse_transaction`, `sp_run_fraud_rules`), 5 roles, 6 demo accounts (incl. Auditor), strict `sentinel_app` privileges. |
+| **Database Schema, Triggers, Views, Reference & Demo Data** | Implemented | 26 InnoDB tables, 14 triggers, 3 views, `fn_quote_fee`, 3 stored procedures (`sp_post_transfer`, `sp_reverse_transaction`, `sp_run_fraud_rules`), 5 roles, 6 demo accounts (incl. Auditor), strict `sentinel_app` privileges. |
 | **Backend Stages 0–7 (Core, Ledger, Agent, Admin, Compliance)** | Implemented & Verified | Express 5 modular API covering auth, users, reference, wallets, beneficiaries, transactions, agent, ledger, audit, reports, fees, risk-rules, and admin. |
 | **Backend Stage 8 (Atomic Reversal)** | Implemented & Verified | `sp_reverse_transaction` (`09_reversal_procedure.sql`), `ledger.service.reverseTransactionInLedger`, and `POST /api/admin/transactions/:id/reverse` with concurrent reversal locking & audit trail. |
 | **Backend Stage 9 (Fraud Engine, Alerts & Cases)** | Implemented & Verified | `sp_run_fraud_rules` (`09_procedures_fraud.sql`), `/api/fraud/*` run/alerts/cases/events/close/stats endpoints, and `seed-synthetic-data.js`. |
@@ -121,13 +121,13 @@ sentinelpay/
 - **CLI Requirement:** Triggers, functions, and procedures use `DELIMITER $$` and therefore must be loaded through the `mysql` CLI, never a Node SQL driver.
 - **MySQL 8.0.16+ & Timezone:** Relies on enforced `CHECK` constraints (`MySQL 8.0.16+`) and session time zone `+06:00` (`Asia/Dhaka`) so `CURDATE()` and `NOW()` roll over daily/monthly wallet limits and daily reports at Dhaka midnight instead of UTC.
 
-### 3.2 Schema Summary (23 InnoDB Tables)
+### 3.2 Schema Summary (26 InnoDB Tables)
 
 1. **Identity (`01_identity.sql`, 5 tables):** `roles`, `app_users`, `user_roles`, `account_holders`, `agent_profiles`.
-2. **Wallets (`02_wallets.sql`, 4 tables):** `wallet_types` (`PERSONAL`, `AGENT_FLOAT`), `wallets` (`ACTIVE | FROZEN | CLOSED`), `wallet_limits` (`PER_TXN | DAILY | MONTHLY`), `beneficiaries`.
+2. **Wallets (`02_wallets.sql`, 6 tables):** `wallet_types` (`PERSONAL`, `AGENT_FLOAT`), `wallets` (`ACTIVE | FROZEN | CLOSED`), `global_wallet_limits` (KYC-tier global ceilings `PER_TXN | DAILY | MONTHLY`), `wallet_limits` (per-wallet admin date-ranged overrides), `wallet_self_limits` (customer self-caps `<= ceiling`), `beneficiaries`.
 3. **Transactions & Fees (`03_transactions.sql`, 4 tables):** `transaction_types`, `transactions` (unique `(initiated_by_user_id, idempotency_key)` & `reversal_of_transaction_id`), `transaction_status_history`, `fee_rules`.
 4. **Double-Entry Ledger (`04_ledger.sql`, 4 tables):** `ledger_accounts` (`WALLET` or `SYSTEM`), `ledger_journals` (`PENDING | POSTED`), `ledger_entries` (`DEBIT | CREDIT`), `transfer_details`.
-5. **Fraud & Compliance (`05_fraud.sql`, 5 tables & `06_audit.sql`, 1 table):** `risk_rules`, `risk_rule_params`, `fraud_cases` (`OPEN | INVESTIGATING | CLOSED`), `risk_alerts` (`OPEN | IN_CASE | DISMISSED | CONFIRMED`, deduped on `(rule_id, wallet_id, window_start)`), `case_events`, `audit_logs`.
+5. **Fraud & Compliance (`05_fraud.sql`, 5 tables, `06_audit.sql`, 1 table, & `06_support.sql`, 1 table):** `risk_rules`, `risk_rule_params`, `fraud_cases` (`OPEN | INVESTIGATING | CLOSED`), `risk_alerts` (`OPEN | IN_CASE | DISMISSED | CONFIRMED`, deduped on `(rule_id, wallet_id, window_start)`), `case_events`, `audit_logs`, `support_requests` (`TRANSACTION_REVERSAL | FRAUD_CHECK | KYC_REVIEW | LIMIT_INCREASE | WALLET_UNFREEZE`).
 
 ### 3.3 Triggers, Views, Functions, and Procedures
 
@@ -155,12 +155,12 @@ sentinelpay/
 
 ### 3.4 Reference Data, Privileges & Database Scripts
 
-- **Reference Data (`10_reference_data.sql`):** Seeds 5 roles, 2 wallet types, 5 transaction types, `SETTLEMENT` & `FEE_REVENUE` system accounts, default `SEND_MONEY`/`CASH_OUT` fee rules, and 3 fraud rules with parameters.
+- **Reference Data (`10_reference_data.sql`):** Seeds 5 roles, 2 wallet types, 6 transaction types (`SEND_MONEY`, `SELF_TRANSFER`, `CASH_IN`, `CASH_OUT`, `FLOAT_LOAD`, `REVERSAL`), `SETTLEMENT` & `FEE_REVENUE` system accounts, default `SEND_MONEY`/`CASH_OUT` fee rules, and 3 fraud rules with parameters.
 - **Least Privilege (`11_privileges.sql`):** `'sentinel_app'@'localhost'` has **only `SELECT`** on money/journal/history tables and all 3 views, plus `EXECUTE` on `sp_post_transfer`, `sp_reverse_transaction`, `sp_run_fraud_rules`, and `fn_quote_fee`. Direct writes to `ledger_entries`, `ledger_journals`, or `transactions` are rejected by MySQL privileges.
 - **Demo Data & Tooling:**
   - `database/demo/90_demo_data.sql`: 6 demo accounts (`01700000000` Admin, `01700000001` Fraud Analyst, `01711111111` Customer 1, `01722222222` Customer 2, `01733333333` Agent `AG-DHK-001`, `01788888888` Auditor) + limits + initial transfers.
   - `backend/scripts/seed-users.js`: Hashes `DEMO_USER_PASSWORD` with bcrypt cost 12.
-  - `backend/scripts/check-db.js`: 6-point verification (`sentinel_app`, 23 tables, `+06:00`, derived balances, `"0.00"` trial balance, rejected direct ledger write).
+  - `backend/scripts/check-db.js`: 6-point verification (`sentinel_app`, 26 tables, `+06:00`, derived balances, `"0.00"` trial balance, rejected direct ledger write).
   - `backend/scripts/seed-synthetic-data.js`: Generates realistic multi-pattern transfers triggering fraud rules.
   - `backend/scripts/smoke.js`: End-to-end 9-step live check across health, Admin float load, temporary Auditor user, Agent cash-in, Customer wallets/send/beneficiaries, Fraud Analyst run/alerts/cases/stats, Auditor compliance/ledger/trial balance, and Admin transaction reversal + final `0.00` trial balance verification.
 
@@ -227,9 +227,9 @@ risk-rules.service ───────► audit.service
 2. **`auth`**: `/register`, `/login`, `/logout`, `/me` (`getMe` returns `id`, `phone`, `email`, `status`, `createdAt`, `lastLoginAt`, `roles`, `holder`).
 3. **`users`** (`/api/me`): `PATCH /api/me` (`email`, `address`), `PATCH /api/me/password`.
 4. **`reference`** (`/api/reference`): DB lookup tables + enums.
-5. **`wallets`** (`/api/wallets`): `GET /`, `POST /` (`W`+8 digits), `GET /lookup`, `GET /:id`, `PATCH /:id` (rename non-`CLOSED`), `GET /:id/statement`.
+5. **`wallets`** (`/api/wallets`): `GET /`, `POST /` (`W`+8 digits), `GET /global-limits`, `GET /lookup`, `GET /:id`, `PATCH /:id` (rename non-`CLOSED`), `PUT /:id/self-limits`, `DELETE /:id/self-limits/:type`, `GET /:id/statement`.
 6. **`beneficiaries`** (`/api/beneficiaries`): `GET /`, `POST /`, `PATCH /:id`, `DELETE /:id`.
-7. **`transactions`** (`/api/transactions`): `GET /quote`, `POST /send`, `GET /`, `GET /:id`.
+7. **`transactions`** (`/api/transactions`): `GET /quote`, `POST /send`, `POST /self-transfer` (fee-free own-wallet transfer), `GET /`, `GET /:id`.
 8. **`agent`** (`/api/agent`): `GET /dashboard`, `GET /customers/lookup`, `POST /cash-in`, `POST /cash-out`, `GET /transactions`.
 9. **`ledger`** (`/api/ledger` + internal `postTransfer` & `reverseTransactionInLedger`): `GET /accounts`, `GET /trial-balance`, `GET /journals/:id` (numeric ID or `TX-` ref).
 10. **`audit`** (`/api/audit-logs`): `GET /` + exported transactional `recordAudit(conn, ...)`.
@@ -237,7 +237,8 @@ risk-rules.service ───────► audit.service
 12. **`fees`** (`/api/admin/fee-rules`): `GET /`, transactional `POST /`, `PATCH /:id`, `DELETE /:id` with `FOR UPDATE` bracket/date overlap locking.
 13. **`risk-rules`** (`/api/risk-rules`): `GET /`, `GET /:id/params`, `PATCH /:id`, `PUT /:id/params`.
 14. **`fraud`** (`/api/fraud`): `POST /run` (`FRAUD_ANALYST`, `ADMIN`), `GET /alerts`, `GET /alerts/:id`, `PATCH /alerts/:id` (`DISMISSED` with reason or `CONFIRMED`), `GET /cases`, `POST /cases` (multi-alert attach + optional `note`), `GET /cases/:id`, `PATCH /cases/:id` (analyst reassign & `OPEN`/`INVESTIGATING` transitions), `POST /cases/:id/events`, `POST /cases/:id/close` (propagates alert resolution & writes audit/event atomically), `GET /stats` (includes `analystWorkload[*].status`).
-15. **`admin`** (`/api/admin`): Shared `GET /transactions` (`ADMIN`, `AUDITOR`), plus `ADMIN`-only `GET /dashboard`, `POST /float-load`, `GET/POST /users`, `GET/PATCH /users/:id`, `PUT /users/:id/roles`, `GET /holders`, `PATCH /holders/:id/kyc`, `GET/POST /agents`, `PATCH /agents/:id`, `GET /wallets`, `PATCH /wallets/:id/status`, `GET/POST/PATCH/DELETE /wallets/:id/limits*`, and `POST /transactions/:id/reverse`.
+15. **`admin`** (`/api/admin`): Shared `GET /transactions` (`ADMIN`, `AUDITOR`), plus `ADMIN`-only `GET /dashboard`, `POST /float-load`, `GET/POST /users`, `GET/PATCH /users/:id`, `PUT /users/:id/roles`, `GET /holders`, `PATCH /holders/:id/kyc`, `GET/POST /agents`, `PATCH /agents/:id`, `GET /wallets`, `PATCH /wallets/:id/status`, `GET/POST/PATCH/DELETE /wallets/:id/limits*`, `GET/PUT /global-limits*`, and `POST /transactions/:id/reverse`.
+16. **`support`** (`/api/support-requests`): Customer `GET /`, `POST /`, `PATCH /:id/cancel`, and staff `GET /queue`, `PATCH /:id/resolve` (`ADMIN` all 5 types; `FRAUD_ANALYST` `FRAUD_CHECK` only).
 
 *(See [docs/api.md](file:///home/abdul-basit/projects/cse-311/sentinelpay/docs/api.md) for full request/response schemas and frontend adapter contracts.)*
 
@@ -275,17 +276,17 @@ All 9 domain API files preserve `USE_MOCK` branches while providing live adapter
 ### 7.3 Routing, Multi-Role Navigation & Features (31 Pages + `StyleGuide`)
 - **Multi-Role Navigation & Gating:** `Sidebar.jsx` merges & deduplicates navigation items across all granted roles in precedence order (`ADMIN`, `FRAUD_ANALYST`, `AUDITOR`, `AGENT`, `CUSTOMER`) without hiding non-primary role sections; `LoginPage.jsx` validates `location.state?.from` against `isPathAllowedForUser`; `routes.jsx` enforces strict role scopes (`/dashboard`, `/wallets`, `/send`, `/transactions`, `/beneficiaries` -> `CUSTOMER`; `/agent*` -> `AGENT`; `/fraud/*` -> `FRAUD_ANALYST | ADMIN`; `/admin/transactions`, `/admin/ledger`, `/admin/audit`, `/admin/reports` -> `ADMIN | AUDITOR`; `/profile` -> all authenticated roles; remaining `/admin/*` -> `ADMIN`).
 - **Completed UI Reconciliation (Categories 1–3 Fixes):**
-  - **Customer:** Open & rename wallets (`PATCH /wallets/:id`), `W...` secondary wallet send support (`isValidWalletNo`), paired date filters, statement error display + safe `0 / 0` limit progress bars, and multi-role `/profile` contact (`email` + `address`) & password editing.
+  - **Customer:** Open & rename wallets (`PATCH /wallets/:id`), fee-free own-wallet transfers (`POST /transactions/self-transfer` via `MyWalletsPage` & `SendMoneyPage` mode toggle), `W...` secondary wallet send support (`isValidWalletNo`), live KYC-tier global limits schedule (`GET /wallets/global-limits` on `MyWalletsPage`) + per-wallet personal self-limits modal (`PUT /wallets/:id/self-limits`, `DELETE /wallets/:id/self-limits/:type` on `WalletStatementPage`), `/support` customer request center + contextual request links (`TransactionReceiptPage`, `WalletStatementPage`, `MyWalletsPage`), paired date filters, statement error display + safe `0 / 0` & null-safe `AGENT_FLOAT` limit handling, and multi-role `/profile` contact (`email` + `address`) & password editing.
   - **Agent:** `floatWalletNo`-relative credit/debit & counterparty rendering on dashboard/history + `REVERSAL` type filter.
-  - **Fraud:** **Run detection engine** (`POST /fraud/run` + optional `asOf`) on `AlertsListPage` (for `FRAUD_ANALYST` & `ADMIN`), `Create case` modal with optional initial `note` (`AlertsListPage` & `AlertDetailPage`), analyst-only mutating controls, `OPEN`/`INVESTIGATING` case status toggle (`CaseDetailPage`), active-analyst filtering, and empty states (`FraudAnalyticsPage`).
-  - **Admin & Auditor:** Staff/User & Agent CRUD (`Edit` agent modal on `AgentsListPage`, idempotency key on float load), dedicated `/admin/holders` KYC queue (`HoldersKycPage.jsx`), wallet limit scheduling (`effectiveFrom`/`effectiveTo` + inline End Date & Delete Future Limit `DELETE /admin/wallets/:id/limits/:type/:from`), fee rule bounds, Ledger sorted immutably & blank initial journal lookup, and `/admin/reports` (`ReportsPage.jsx` showing `daily-volume` & `fee-revenue`).
+  - **Fraud:** **Run detection engine** (`POST /fraud/run` + optional `asOf`) on `AlertsListPage` (for `FRAUD_ANALYST` & `ADMIN`), `Create case` modal with optional initial `note` (`AlertsListPage` & `AlertDetailPage`), analyst-only mutating controls, `OPEN`/`INVESTIGATING` case status toggle (`CaseDetailPage`), `FRAUD_CHECK` support review queue (`/admin/support`), active-analyst filtering, and empty states (`FraudAnalyticsPage`).
+  - **Admin & Auditor:** Staff/User & Agent CRUD (`Edit` agent modal on `AgentsListPage`, idempotency key on float load), dedicated `/admin/holders` KYC queue (`HoldersKycPage.jsx`), `/admin/support` support queue (`SupportQueuePage.jsx`), global KYC tier limit editor (`GET/PUT /admin/global-limits*` on `WalletsListPage`), per-wallet limit override scheduling (`effectiveFrom`/`effectiveTo` + inline End Date & Delete Future Limit `DELETE /admin/wallets/:id/limits/:type/:from`), fee rule bounds, Ledger sorted immutably & blank initial journal lookup, `UPDATE_GLOBAL_WALLET_LIMITS` & `SUPPORT_REQUEST` audit filters, and `/admin/reports` (`ReportsPage.jsx` showing `daily-volume` & `fee-revenue`).
 
 ---
 
 ## 8. Testing & Verification Infrastructure
 
 ### 8.1 Root Runner (`run-tests.sh`) & Smoke Script
-- **`./run-tests.sh` (`TEST_PORT=18080`):** Runs all unit tests first, then runs every integration test sequentially against a freshly restarted `node --env-file=.env src/server.js` instance (preventing `loginRateLimit` bleed while preserving DB state across stages). Total: **19 suites** (1 unit suite + 18 integration suites).
+- **`./run-tests.sh` (`TEST_PORT=18080`):** Runs all unit tests first, then runs every integration test sequentially against a freshly restarted `node --env-file=.env src/server.js` instance (preventing `loginRateLimit` bleed while preserving DB state across stages). Total: **22 suites** (1 unit suite + 21 integration suites).
 - **`npm --prefix backend run smoke` (`backend/scripts/smoke.js`):** Fast 9-check end-to-end live verification across all roles, including reversal + `0.00` trial balance assertion.
 
 ### 8.2 Unit Tests (`backend/tests/unit/`, 17 files, 64 tests)

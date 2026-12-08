@@ -55,12 +55,12 @@ await check('connected as the app user, not root', async () => {
   return `${row.who} on ${row.db}`;
 });
 
-await check('all 23 tables exist', async () => {
+await check('all 26 tables exist', async () => {
   const [[row]] = await conn.query(
     `SELECT COUNT(*) AS n FROM information_schema.TABLES
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'`
   );
-  if (row.n !== 23) throw new Error(`expected 23 tables, found ${row.n}`);
+  if (row.n !== 26) throw new Error(`expected 26 tables, found ${row.n}`);
   return `${row.n} tables`;
 });
 

@@ -17,6 +17,7 @@ import {
   Percent,
   BookOpen,
   ClipboardList,
+  LifeBuoy,
   X,
 } from 'lucide-react';
 import { ROLES, ROLE_LABELS } from '../../lib/constants';
@@ -28,6 +29,7 @@ const NAV_ITEMS_BY_ROLE = {
     { label: 'Send money', to: '/send', icon: Send },
     { label: 'Transactions', to: '/transactions', icon: ArrowLeftRight },
     { label: 'Beneficiaries', to: '/beneficiaries', icon: Users },
+    { label: 'Support', to: '/support', icon: LifeBuoy },
     { label: 'Profile', to: '/profile', icon: User },
   ],
   [ROLES.AGENT]: [
@@ -39,12 +41,14 @@ const NAV_ITEMS_BY_ROLE = {
   [ROLES.FRAUD_ANALYST]: [
     { label: 'Alerts', to: '/fraud/alerts', icon: ShieldAlert },
     { label: 'Cases', to: '/fraud/cases', icon: FolderKanban },
+    { label: 'Support queue', to: '/admin/support', icon: LifeBuoy },
     { label: 'Analytics', to: '/fraud/analytics', icon: BarChart3 },
   ],
   [ROLES.ADMIN]: [
     { label: 'Overview', to: '/admin', icon: LayoutDashboard },
     { label: 'Users', to: '/admin/users', icon: Users },
     { label: 'KYC queue', to: '/admin/holders', icon: ShieldCheck },
+    { label: 'Support queue', to: '/admin/support', icon: LifeBuoy },
     { label: 'Agents', to: '/admin/agents', icon: Store },
     { label: 'Wallets', to: '/admin/wallets', icon: Wallet },
     { label: 'Fees', to: '/admin/fees', icon: Percent },

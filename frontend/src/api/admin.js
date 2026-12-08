@@ -824,6 +824,57 @@ export async function deleteLimit(walletId, type, from) {
   return request('DELETE', `/admin/wallets/${walletId}/limits/${encodeURIComponent(type)}/${encodeURIComponent(from)}`);
 }
 
+function adaptGlobalTier(tier) {
+  if (!tier) return null;
+  return {
+    per_txn: tier.perTxn,
+    daily: tier.daily,
+    monthly: tier.monthly,
+    updated_at: tier.updatedAt ?? null,
+  };
+}
+
+export async function getGlobalLimits() {
+  if (USE_MOCK) {
+    await delay();
+    return db.getGlobalLimits();
+  }
+  const data = await request('GET', '/admin/global-limits');
+  return {
+    UNVERIFIED: adaptGlobalTier(data?.UNVERIFIED),
+    VERIFIED: adaptGlobalTier(data?.VERIFIED),
+    REJECTED: adaptGlobalTier(data?.REJECTED),
+  };
+}
+
+export async function updateGlobalLimits(kycStatus, payload) {
+  if (USE_MOCK) {
+    await delay();
+    const currentUser = await me();
+    return db.updateGlobalLimits(
+      kycStatus,
+      {
+        per_txn: payload.per_txn ?? payload.perTxn,
+        daily: payload.daily,
+        monthly: payload.monthly,
+      },
+      currentUser?.user_id || 1
+    );
+  }
+  const updated = await request('PUT', `/admin/global-limits/${encodeURIComponent(kycStatus)}`, {
+    perTxn: String(payload.perTxn ?? payload.per_txn).trim(),
+    daily: String(payload.daily).trim(),
+    monthly: String(payload.monthly).trim(),
+  });
+  return {
+    kyc_status: updated.kycStatus,
+    per_txn: updated.perTxn,
+    daily: updated.daily,
+    monthly: updated.monthly,
+    updated_at: updated.updatedAt ?? null,
+  };
+}
+
 export async function listFeeRules() {
   if (USE_MOCK) {
     await delay();

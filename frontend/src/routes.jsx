@@ -16,6 +16,7 @@ import TransactionHistoryPage from './features/customer/TransactionHistoryPage';
 import TransactionReceiptPage from './features/customer/TransactionReceiptPage';
 import BeneficiariesPage from './features/customer/BeneficiariesPage';
 import MyWalletsPage from './features/customer/MyWalletsPage';
+import SupportRequestsPage from './features/customer/SupportRequestsPage';
 import ProfilePage from './features/customer/ProfilePage';
 
 // Agent
@@ -43,6 +44,7 @@ import AdminTransactionsPage from './features/admin/AdminTransactionsPage';
 import LedgerPage from './features/admin/LedgerPage';
 import AuditLogPage from './features/admin/AuditLogPage';
 import HoldersKycPage from './features/admin/HoldersKycPage';
+import SupportQueuePage from './features/admin/SupportQueuePage';
 import ReportsPage from './features/admin/ReportsPage';
 
 // Common
@@ -152,6 +154,14 @@ export default function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['CUSTOMER']}>
               <BeneficiariesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/support"
+          element={
+            <ProtectedRoute allowedRoles={['CUSTOMER']}>
+              <SupportRequestsPage />
             </ProtectedRoute>
           }
         />
@@ -302,6 +312,14 @@ export default function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
               <RiskRulesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/support"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'FRAUD_ANALYST']}>
+              <SupportQueuePage />
             </ProtectedRoute>
           }
         />

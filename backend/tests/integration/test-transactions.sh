@@ -235,11 +235,24 @@ set_test_limit() {
     import { db, closePool } from './src/config/db.js';
     try {
       await db.execute(
-        'UPDATE wallet_limits SET max_amount = ? WHERE wallet_id = ? AND limit_type = ? AND effective_from = CURDATE()',
-        [process.argv[1], Number(process.argv[2]), process.argv[3]]
+        'INSERT INTO wallet_limits (wallet_id, limit_type, effective_from, max_amount) VALUES (?, ?, CURDATE(), ?) ON DUPLICATE KEY UPDATE max_amount = VALUES(max_amount)',
+        [Number(process.argv[2]), process.argv[3], process.argv[1]]
       );
     } finally { await closePool(); }
   " "$max_amt" "$WALLET_A_ID" "$limit_type"
+}
+
+clear_test_limit() {
+  local limit_type="$1"
+  node --env-file=.env --input-type=module -e "
+    import { db, closePool } from './src/config/db.js';
+    try {
+      await db.execute(
+        'DELETE FROM wallet_limits WHERE wallet_id = ? AND limit_type = ? AND effective_from = CURDATE()',
+        [Number(process.argv[1]), process.argv[2]]
+      );
+    } finally { await closePool(); }
+  " "$WALLET_A_ID" "$limit_type"
 }
 
 set_wallet_status() {
@@ -257,7 +270,7 @@ set_test_limit 'PER_TXN' '50.00'
 request POST "$BASE_URL/api/transactions/send" "$(jq -n --arg to "$PHONE_B" --arg ik "$(new_uuid)" --argjson w "$WALLET_A_ID" '{fromWalletId:$w,toWalletNo:$to,amount:"60.00",idempotencyKey:$ik}')" -b "$CUST_A_COOKIE"
 assert_status 422 "$HTTP_CODE" 'Send above PER_TXN limit returns 422'
 assert_json '.error.code == "PER_TRANSACTION_LIMIT_EXCEEDED"' 'Returns PER_TRANSACTION_LIMIT_EXCEEDED'
-set_test_limit 'PER_TXN' '25000.00'
+clear_test_limit 'PER_TXN'
 
 set_test_limit 'DAILY' '120.00'
 request POST "$BASE_URL/api/transactions/send" "$(jq -n --arg to "$PHONE_B" --arg ik "$(new_uuid)" --argjson w "$WALLET_A_ID" '{fromWalletId:$w,toWalletNo:$to,amount:"100.00",note:"Limit seed",idempotencyKey:$ik}')" -b "$CUST_A_COOKIE"
@@ -266,13 +279,13 @@ assert_status 201 "$HTTP_CODE" 'Send 100.00 within DAILY limit succeeds (balance
 request POST "$BASE_URL/api/transactions/send" "$(jq -n --arg to "$PHONE_B" --arg ik "$(new_uuid)" --argjson w "$WALLET_A_ID" '{fromWalletId:$w,toWalletNo:$to,amount:"30.00",idempotencyKey:$ik}')" -b "$CUST_A_COOKIE"
 assert_status 422 "$HTTP_CODE" 'Send exceeding remaining DAILY limit returns 422'
 assert_json '.error.code == "DAILY_LIMIT_EXCEEDED"' 'Returns DAILY_LIMIT_EXCEEDED'
-set_test_limit 'DAILY' '50000.00'
+clear_test_limit 'DAILY'
 
 set_test_limit 'MONTHLY' '110.00'
 request POST "$BASE_URL/api/transactions/send" "$(jq -n --arg to "$PHONE_B" --arg ik "$(new_uuid)" --argjson w "$WALLET_A_ID" '{fromWalletId:$w,toWalletNo:$to,amount:"20.00",idempotencyKey:$ik}')" -b "$CUST_A_COOKIE"
 assert_status 422 "$HTTP_CODE" 'Send exceeding remaining MONTHLY limit returns 422'
 assert_json '.error.code == "MONTHLY_LIMIT_EXCEEDED"' 'Returns MONTHLY_LIMIT_EXCEEDED'
-set_test_limit 'MONTHLY' '200000.00'
+clear_test_limit 'MONTHLY'
 
 set_wallet_status "$WALLET_B_ID" 'FROZEN'
 request POST "$BASE_URL/api/transactions/send" "$(jq -n --arg to "$PHONE_B" --arg ik "$(new_uuid)" --argjson w "$WALLET_A_ID" '{fromWalletId:$w,toWalletNo:$to,amount:"10.00",idempotencyKey:$ik}')" -b "$CUST_A_COOKIE"

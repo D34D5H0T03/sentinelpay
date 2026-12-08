@@ -36,6 +36,14 @@ export async function quote({ type, amount }) {
   if (USE_MOCK) {
     await delay(100);
     const typeCode = type || 'SEND_MONEY';
+    if (typeCode === 'SELF_TRANSFER' || typeCode === 'REVERSAL') {
+      return {
+        type: typeCode,
+        amount,
+        fee: '0.00',
+        total_debit: addMoney(amount, '0.00'),
+      };
+    }
     const feeRule = db.feeRules.find((r) => r.type_code === typeCode);
 
     let fee = '0.00';
@@ -202,6 +210,81 @@ export async function send({ fromWalletId, toWalletNo, amount, note, idempotency
   const res = await request('POST', '/transactions/send', {
     fromWalletId: Number(fromWalletId),
     toWalletNo,
+    amount: String(amount).trim(),
+    note: note || undefined,
+    idempotencyKey,
+  });
+  return adaptTransaction(res);
+}
+
+export async function selfTransfer({ fromWalletId, toWalletId, amount, note, idempotencyKey }) {
+  if (USE_MOCK) {
+    await delay();
+    const currentUser = await me();
+    if (!currentUser) throw new Error('Unauthorized');
+
+    const fromWallet = db.wallets.find(
+      (w) => w.wallet_id === Number(fromWalletId) && w.user_id === currentUser.user_id
+    );
+    const toWallet = db.wallets.find(
+      (w) => w.wallet_id === Number(toWalletId) && w.user_id === currentUser.user_id
+    );
+
+    if (!fromWallet || !toWallet) {
+      const err = new Error('Wallet not found.');
+      err.code = 'NOT_FOUND';
+      throw err;
+    }
+
+    if (fromWallet.wallet_id === toWallet.wallet_id) {
+      const err = new Error('Source and destination wallets must be different.');
+      err.code = 'SOURCE_AND_DESTINATION_ARE_THE_SAME';
+      throw err;
+    }
+
+    if (fromWallet.status !== 'ACTIVE') {
+      const err = new Error('The source wallet is not active.');
+      err.code = 'SOURCE_WALLET_NOT_ACTIVE';
+      throw err;
+    }
+
+    if (toWallet.status !== 'ACTIVE') {
+      const err = new Error('The destination wallet is not active.');
+      err.code = 'DESTINATION_WALLET_NOT_ACTIVE';
+      throw err;
+    }
+
+    const fromBalance = db.getWalletBalance(fromWallet.wallet_id);
+    if (compareMoney(fromBalance, amount) < 0) {
+      db.recordFailedTransaction({
+        typeCode: 'SELF_TRANSFER',
+        userId: currentUser.user_id,
+        sourceRef: fromWallet.wallet_no,
+        destRef: toWallet.wallet_no,
+        amount,
+        fee: '0.00',
+        failureReason: 'INSUFFICIENT_FUNDS',
+        note,
+      });
+      const err = new Error('Insufficient balance in source wallet.');
+      err.code = 'INSUFFICIENT_FUNDS';
+      throw err;
+    }
+
+    return db.postTransferInternal({
+      typeCode: 'SELF_TRANSFER',
+      userId: currentUser.user_id,
+      sourceRef: fromWallet.wallet_no,
+      destRef: toWallet.wallet_no,
+      amount,
+      fee: '0.00',
+      note,
+    });
+  }
+
+  const res = await request('POST', '/transactions/self-transfer', {
+    fromWalletId: Number(fromWalletId),
+    toWalletId: Number(toWalletId),
     amount: String(amount).trim(),
     note: note || undefined,
     idempotencyKey,

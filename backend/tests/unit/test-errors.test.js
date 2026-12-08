@@ -26,12 +26,13 @@ test("AppError maps known catalogue codes to HTTP status and default message", (
 
 test("POST_TRANSFER_ERROR_CODES maps every procedure failure code in CATALOG", () => {
   assert.equal(Object.isFrozen(POST_TRANSFER_ERROR_CODES), true);
-  assert.equal(POST_TRANSFER_ERROR_CODES.size, 11);
+  assert.equal(POST_TRANSFER_ERROR_CODES.size, 12);
 
   for (const code of POST_TRANSFER_ERROR_CODES) {
     const err = new AppError(code);
     assert.equal(err.code, code);
   }
+  assert.equal(new AppError("SELF_TRANSFER_REQUIRES_SAME_HOLDER").status, 422);
 });
 
 test("REVERSE_TRANSACTION_ERROR_MAP maps every reversal error code in CATALOG", () => {

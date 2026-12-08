@@ -8,6 +8,8 @@ import {
   deleteWalletLimitParamsSchema,
   endWalletLimitSchema,
   floatLoadSchema,
+  globalLimitTierParamsSchema,
+  updateGlobalLimitsSchema,
   updateWalletStatusSchema,
 } from "../../src/modules/admin/admin.schemas.js";
 
@@ -40,6 +42,23 @@ test("floatLoadSchema validates agentWalletNo, decimal amount, UUID, and strict 
       agentWalletNo: "AG-DHK-001",
       amount: 100000,
       idempotencyKey: validUuid,
+    }).success,
+    false,
+  );
+  assert.equal(
+    floatLoadSchema.safeParse({
+      agentWalletNo: "AG-DHK-001",
+      amount: "100000.00",
+      idempotencyKey: "not-a-uuid",
+    }).success,
+    false,
+  );
+  assert.equal(
+    floatLoadSchema.safeParse({
+      agentWalletNo: "AG-DHK-001",
+      amount: "100000.00",
+      idempotencyKey: validUuid,
+      extra: true,
     }).success,
     false,
   );
@@ -131,5 +150,55 @@ test("admin wallet and limit schemas validate params, filters, and date constrai
       type: "PER_TXN",
       from: "2027-05-01",
     },
+  );
+});
+
+test("globalLimitTierParamsSchema and updateGlobalLimitsSchema enforce valid KYC tiers and limit ordering", () => {
+  for (const kycStatus of ["UNVERIFIED", "VERIFIED", "REJECTED"]) {
+    assert.deepEqual(globalLimitTierParamsSchema.parse({ kycStatus }), {
+      kycStatus,
+    });
+  }
+  assert.equal(
+    globalLimitTierParamsSchema.safeParse({ kycStatus: "UNKNOWN" }).success,
+    false,
+  );
+
+  assert.deepEqual(
+    updateGlobalLimitsSchema.parse({
+      perTxn: "5000.00",
+      daily: "10000.00",
+      monthly: "30000.00",
+    }),
+    {
+      perTxn: "5000.00",
+      daily: "10000.00",
+      monthly: "30000.00",
+    },
+  );
+
+  assert.equal(
+    updateGlobalLimitsSchema.safeParse({
+      perTxn: "0.00",
+      daily: "10000.00",
+      monthly: "30000.00",
+    }).success,
+    false,
+  );
+  assert.equal(
+    updateGlobalLimitsSchema.safeParse({
+      perTxn: "15000.00",
+      daily: "10000.00",
+      monthly: "30000.00",
+    }).success,
+    false,
+  );
+  assert.equal(
+    updateGlobalLimitsSchema.safeParse({
+      perTxn: "5000.00",
+      daily: "40000.00",
+      monthly: "30000.00",
+    }).success,
+    false,
   );
 });

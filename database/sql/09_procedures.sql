@@ -36,15 +36,23 @@ proc: BEGIN
   DECLARE v_type_id     INT UNSIGNED    DEFAULT NULL;
   DECLARE v_src_acct    INT UNSIGNED    DEFAULT NULL;
   DECLARE v_src_wallet  INT UNSIGNED    DEFAULT NULL;
+  DECLARE v_src_holder  INT UNSIGNED    DEFAULT NULL;
+  DECLARE v_src_wtype   VARCHAR(30)     DEFAULT NULL;
+  DECLARE v_src_kyc     VARCHAR(20)     DEFAULT NULL;
   DECLARE v_src_neg     TINYINT         DEFAULT NULL;
   DECLARE v_src_wstatus VARCHAR(10)     DEFAULT NULL;
   DECLARE v_dst_acct    INT UNSIGNED    DEFAULT NULL;
   DECLARE v_dst_wallet  INT UNSIGNED    DEFAULT NULL;
+  DECLARE v_dst_holder  INT UNSIGNED    DEFAULT NULL;
   DECLARE v_dst_wstatus VARCHAR(10)     DEFAULT NULL;
   DECLARE v_fee_acct    INT UNSIGNED    DEFAULT NULL;
   DECLARE v_fee         DECIMAL(15,2)   DEFAULT 0.00;
   DECLARE v_total       DECIMAL(15,2)   DEFAULT 0.00;
   DECLARE v_balance     DECIMAL(15,2)   DEFAULT 0.00;
+  DECLARE v_global_lim  DECIMAL(15,2)   DEFAULT NULL;
+  DECLARE v_admin_lim   DECIMAL(15,2)   DEFAULT NULL;
+  DECLARE v_self_lim    DECIMAL(15,2)   DEFAULT NULL;
+  DECLARE v_ceiling     DECIMAL(15,2)   DEFAULT NULL;
   DECLARE v_limit       DECIMAL(15,2)   DEFAULT NULL;
   DECLARE v_used        DECIMAL(15,2)   DEFAULT 0.00;
   DECLARE v_locked      INT             DEFAULT 0;
@@ -89,16 +97,19 @@ proc: BEGIN
   END IF;
 
   -- ---- Resolve the two parties -----------------------------------------
-  SELECT la.ledger_account_id, w.wallet_id, la.allow_negative, w.status
-    INTO v_src_acct, v_src_wallet, v_src_neg, v_src_wstatus
-    FROM ledger_accounts la LEFT JOIN wallets w ON w.wallet_id = la.wallet_id
+  SELECT la.ledger_account_id, w.wallet_id, w.holder_id, wt.code, h.kyc_status, la.allow_negative, w.status
+    INTO v_src_acct, v_src_wallet, v_src_holder, v_src_wtype, v_src_kyc, v_src_neg, v_src_wstatus
+    FROM ledger_accounts la
+    LEFT JOIN wallets w ON w.wallet_id = la.wallet_id
+    LEFT JOIN wallet_types wt ON wt.wallet_type_id = w.wallet_type_id
+    LEFT JOIN account_holders h ON h.holder_id = w.holder_id
    WHERE w.wallet_no = p_source_ref OR la.system_code = p_source_ref LIMIT 1;
   IF v_src_acct IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SOURCE_NOT_FOUND';
   END IF;
 
-  SELECT la.ledger_account_id, w.wallet_id, w.status
-    INTO v_dst_acct, v_dst_wallet, v_dst_wstatus
+  SELECT la.ledger_account_id, w.wallet_id, w.holder_id, w.status
+    INTO v_dst_acct, v_dst_wallet, v_dst_holder, v_dst_wstatus
     FROM ledger_accounts la LEFT JOIN wallets w ON w.wallet_id = la.wallet_id
    WHERE w.wallet_no = p_dest_ref OR la.system_code = p_dest_ref LIMIT 1;
   IF v_dst_acct IS NULL THEN
@@ -107,9 +118,17 @@ proc: BEGIN
   IF v_src_acct = v_dst_acct THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SOURCE_AND_DESTINATION_ARE_THE_SAME';
   END IF;
+  IF p_type_code = 'SELF_TRANSFER'
+     AND (v_src_wallet IS NULL OR v_dst_wallet IS NULL OR v_src_holder IS NULL OR v_src_holder <> v_dst_holder) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SELF_TRANSFER_REQUIRES_SAME_HOLDER';
+  END IF;
 
   -- ---- Fee (charged to the source on top of the amount) -----------------
-  SET v_fee = fn_quote_fee(p_type_code, p_amount);
+  IF p_type_code = 'SELF_TRANSFER' THEN
+    SET v_fee = 0.00;
+  ELSE
+    SET v_fee = fn_quote_fee(p_type_code, p_amount);
+  END IF;
   SET v_total = p_amount + v_fee;
   SELECT ledger_account_id INTO v_fee_acct FROM ledger_accounts WHERE system_code = 'FEE_REVENUE';
 
@@ -143,30 +162,50 @@ proc: BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'INSUFFICIENT_FUNDS';
   END IF;
 
-  IF v_src_wallet IS NOT NULL THEN
-    -- per-transaction limit
-    SET v_limit = NULL;
-    SELECT max_amount INTO v_limit FROM wallet_limits
+  IF v_src_wallet IS NOT NULL AND p_type_code <> 'SELF_TRANSFER' THEN
+    -- per-transaction limit: LEAST(ceiling, self_limit), where ceiling = COALESCE(admin_override, global_tier)
+    SET v_global_lim = NULL, v_admin_lim = NULL, v_self_lim = NULL, v_ceiling = NULL, v_limit = NULL;
+    IF v_src_wtype = 'PERSONAL' AND v_src_kyc IS NOT NULL THEN
+      SELECT max_amount INTO v_global_lim
+        FROM global_wallet_limits
+       WHERE kyc_status = v_src_kyc AND limit_type = 'PER_TXN' LIMIT 1;
+      SELECT max_amount INTO v_self_lim
+        FROM wallet_self_limits
+       WHERE wallet_id = v_src_wallet AND limit_type = 'PER_TXN' LIMIT 1;
+    END IF;
+    SELECT max_amount INTO v_admin_lim FROM wallet_limits
      WHERE wallet_id = v_src_wallet AND limit_type = 'PER_TXN'
        AND effective_from <= CURDATE() AND (effective_to IS NULL OR effective_to >= CURDATE())
      ORDER BY effective_from DESC LIMIT 1;
+    SET v_ceiling = COALESCE(v_admin_lim, v_global_lim);
+    SET v_limit = IF(v_ceiling IS NULL, v_self_lim, IF(v_self_lim IS NULL, v_ceiling, LEAST(v_ceiling, v_self_lim)));
     IF v_limit IS NOT NULL AND p_amount > v_limit THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PER_TRANSACTION_LIMIT_EXCEEDED';
     END IF;
 
     -- daily limit
-    SET v_limit = NULL;
-    SELECT max_amount INTO v_limit FROM wallet_limits
+    SET v_global_lim = NULL, v_admin_lim = NULL, v_self_lim = NULL, v_ceiling = NULL, v_limit = NULL;
+    IF v_src_wtype = 'PERSONAL' AND v_src_kyc IS NOT NULL THEN
+      SELECT max_amount INTO v_global_lim
+        FROM global_wallet_limits
+       WHERE kyc_status = v_src_kyc AND limit_type = 'DAILY' LIMIT 1;
+      SELECT max_amount INTO v_self_lim
+        FROM wallet_self_limits
+       WHERE wallet_id = v_src_wallet AND limit_type = 'DAILY' LIMIT 1;
+    END IF;
+    SELECT max_amount INTO v_admin_lim FROM wallet_limits
      WHERE wallet_id = v_src_wallet AND limit_type = 'DAILY'
        AND effective_from <= CURDATE() AND (effective_to IS NULL OR effective_to >= CURDATE())
      ORDER BY effective_from DESC LIMIT 1;
+    SET v_ceiling = COALESCE(v_admin_lim, v_global_lim);
+    SET v_limit = IF(v_ceiling IS NULL, v_self_lim, IF(v_self_lim IS NULL, v_ceiling, LEAST(v_ceiling, v_self_lim)));
     IF v_limit IS NOT NULL THEN
       SELECT COALESCE(SUM(t.amount), 0) INTO v_used
         FROM transactions t
         JOIN transfer_details d ON d.transaction_id = t.transaction_id
         JOIN transaction_types tt ON tt.type_id = t.type_id
        WHERE d.source_account_id = v_src_acct AND t.status = 'COMPLETED'
-         AND tt.code <> 'REVERSAL'
+         AND tt.code NOT IN ('REVERSAL', 'SELF_TRANSFER')
          AND t.completed_at >= CURDATE();
       IF v_used + p_amount > v_limit THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'DAILY_LIMIT_EXCEEDED';
@@ -174,18 +213,28 @@ proc: BEGIN
     END IF;
 
     -- monthly limit
-    SET v_limit = NULL;
-    SELECT max_amount INTO v_limit FROM wallet_limits
+    SET v_global_lim = NULL, v_admin_lim = NULL, v_self_lim = NULL, v_ceiling = NULL, v_limit = NULL;
+    IF v_src_wtype = 'PERSONAL' AND v_src_kyc IS NOT NULL THEN
+      SELECT max_amount INTO v_global_lim
+        FROM global_wallet_limits
+       WHERE kyc_status = v_src_kyc AND limit_type = 'MONTHLY' LIMIT 1;
+      SELECT max_amount INTO v_self_lim
+        FROM wallet_self_limits
+       WHERE wallet_id = v_src_wallet AND limit_type = 'MONTHLY' LIMIT 1;
+    END IF;
+    SELECT max_amount INTO v_admin_lim FROM wallet_limits
      WHERE wallet_id = v_src_wallet AND limit_type = 'MONTHLY'
        AND effective_from <= CURDATE() AND (effective_to IS NULL OR effective_to >= CURDATE())
      ORDER BY effective_from DESC LIMIT 1;
+    SET v_ceiling = COALESCE(v_admin_lim, v_global_lim);
+    SET v_limit = IF(v_ceiling IS NULL, v_self_lim, IF(v_self_lim IS NULL, v_ceiling, LEAST(v_ceiling, v_self_lim)));
     IF v_limit IS NOT NULL THEN
       SELECT COALESCE(SUM(t.amount), 0) INTO v_used
         FROM transactions t
         JOIN transfer_details d ON d.transaction_id = t.transaction_id
         JOIN transaction_types tt ON tt.type_id = t.type_id
        WHERE d.source_account_id = v_src_acct AND t.status = 'COMPLETED'
-         AND tt.code <> 'REVERSAL'
+         AND tt.code NOT IN ('REVERSAL', 'SELF_TRANSFER')
          AND t.completed_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01');
       IF v_used + p_amount > v_limit THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'MONTHLY_LIMIT_EXCEEDED';
