@@ -72,15 +72,22 @@ export default function AdminTransactionsPage() {
 
   const handleOpenDetail = async (tx) => {
     setDetailTxId(tx.transaction_id);
+    setDetailData(null);
     setDetailLoading(true);
     try {
       const data = await txApi.get(tx.transaction_id);
       setDetailData(data);
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
+      setDetailTxId(null);
     } finally {
       setDetailLoading(false);
     }
+  };
+
+  const handleCloseDetail = () => {
+    setDetailTxId(null);
+    setDetailData(null);
   };
 
   const handleOpenReverse = (tx) => {
@@ -183,7 +190,7 @@ export default function AdminTransactionsPage() {
             <Eye size={14} />
           </Button>
 
-          {isAdmin && r.status === 'COMPLETED' && (
+          {isAdmin && r.status === 'COMPLETED' && r.type_code !== 'REVERSAL' && (
             <Button
               variant="ghost"
               size="sm"
@@ -294,7 +301,7 @@ export default function AdminTransactionsPage() {
       {/* Transaction Detail Modal */}
       <Modal
         isOpen={Boolean(detailTxId)}
-        onClose={() => setDetailTxId(null)}
+        onClose={handleCloseDetail}
         title="Transaction details"
         maxWidth="max-w-xl"
       >
@@ -333,7 +340,7 @@ export default function AdminTransactionsPage() {
             </KeyValue>
 
             <div className="pt-2 flex justify-between items-center border-t border-border">
-              {isAdmin && detailData.status === 'COMPLETED' ? (
+              {isAdmin && detailData.status === 'COMPLETED' && detailData.type_code !== 'REVERSAL' ? (
                 <Button
                   variant="danger"
                   size="sm"
@@ -343,7 +350,7 @@ export default function AdminTransactionsPage() {
                   <span>Reverse transaction</span>
                 </Button>
               ) : <div />}
-              <Button variant="secondary" onClick={() => setDetailTxId(null)}>
+              <Button variant="secondary" onClick={handleCloseDetail}>
                 Close
               </Button>
             </div>

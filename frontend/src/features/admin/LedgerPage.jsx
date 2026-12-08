@@ -112,8 +112,8 @@ export default function LedgerPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {accounts
-                    ?.sort((a, b) => {
+                  {[...(accounts || [])]
+                    .sort((a, b) => {
                       if (a.account_kind === 'SYSTEM' && b.account_kind !== 'SYSTEM') return -1;
                       if (b.account_kind === 'SYSTEM' && a.account_kind !== 'SYSTEM') return 1;
                       return a.ledger_account_id - b.ledger_account_id;

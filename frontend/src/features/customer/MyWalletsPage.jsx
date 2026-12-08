@@ -31,6 +31,18 @@ export default function MyWalletsPage() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
 
+  const handleOpenCreateModal = () => {
+    setLabel('');
+    setCreateError('');
+    setOpenModal(true);
+  };
+
+  const handleCloseCreateModal = () => {
+    setOpenModal(false);
+    setLabel('');
+    setCreateError('');
+  };
+
   const handleOpenWallet = async (e) => {
     e.preventDefault();
     if (!label.trim()) {
@@ -43,8 +55,7 @@ export default function MyWalletsPage() {
     try {
       await walletsApi.openWallet({ label: label.trim() });
       showToast('New wallet opened successfully.', 'success');
-      setOpenModal(false);
-      setLabel('');
+      handleCloseCreateModal();
       reload();
     } catch (err) {
       setCreateError(getErrorMessage(err));
@@ -59,7 +70,7 @@ export default function MyWalletsPage() {
         title="My wallets"
         subtitle="Manage personal wallets, view balances, and check account limits"
         action={
-          <Button variant="primary" onClick={() => setOpenModal(true)}>
+          <Button variant="primary" onClick={handleOpenCreateModal}>
             <Plus size={16} />
             <span>Open another wallet</span>
           </Button>
@@ -147,7 +158,7 @@ export default function MyWalletsPage() {
       {/* Open Wallet Modal */}
       <Modal
         isOpen={openModal}
-        onClose={() => setOpenModal(false)}
+        onClose={handleCloseCreateModal}
         title="Open another wallet"
       >
         <form onSubmit={handleOpenWallet} className="space-y-4">
@@ -174,7 +185,7 @@ export default function MyWalletsPage() {
             <Button
               variant="secondary"
               type="button"
-              onClick={() => setOpenModal(false)}
+              onClick={handleCloseCreateModal}
               disabled={creating}
             >
               Cancel

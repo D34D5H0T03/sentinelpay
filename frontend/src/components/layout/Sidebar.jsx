@@ -58,13 +58,39 @@ const NAV_ITEMS_BY_ROLE = {
   ],
 };
 
+const ROLE_PRECEDENCE = [
+  ROLES.ADMIN,
+  ROLES.FRAUD_ANALYST,
+  ROLES.AUDITOR,
+  ROLES.AGENT,
+  ROLES.CUSTOMER,
+];
+
 export default function Sidebar({
   role,
+  roles,
   isOpen = false,
   onClose,
 }) {
-  const navItems = NAV_ITEMS_BY_ROLE[role] || [];
-  const roleLabel = ROLE_LABELS[role] || role;
+  const effectiveRoles = Array.isArray(roles) && roles.length > 0 ? roles : role ? [role] : [];
+  const primaryRole = ROLE_PRECEDENCE.find((r) => effectiveRoles.includes(r)) || effectiveRoles[0];
+
+  const seenPaths = new Set();
+  const navItems = [];
+  for (const r of ROLE_PRECEDENCE) {
+    if (!effectiveRoles.includes(r)) continue;
+    for (const item of NAV_ITEMS_BY_ROLE[r] || []) {
+      if (!seenPaths.has(item.to)) {
+        seenPaths.add(item.to);
+        navItems.push(item);
+      }
+    }
+  }
+
+  const roleLabel =
+    effectiveRoles.length > 1
+      ? `${ROLE_LABELS[primaryRole] || primaryRole} +${effectiveRoles.length - 1}`
+      : ROLE_LABELS[primaryRole] || primaryRole;
 
   const content = (
     <div className="flex flex-col h-full bg-surface border-r border-border">

@@ -29,9 +29,7 @@ export default function AgentsListPage() {
     reload,
   } = useAsync(() => adminApi.listAgents());
 
-  // Create Agent modal state
-  const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [agentForm, setAgentForm] = useState({
+  const EMPTY_AGENT_FORM = {
     name: '',
     phone: '',
     email: '',
@@ -42,7 +40,11 @@ export default function AgentsListPage() {
     outlet_name: '',
     district: 'Dhaka',
     commission_rate: '0.0040',
-  });
+  };
+
+  // Create Agent modal state
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [agentForm, setAgentForm] = useState(EMPTY_AGENT_FORM);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
 
@@ -53,6 +55,18 @@ export default function AgentsListPage() {
   const [confirmFloatOpen, setConfirmFloatOpen] = useState(false);
   const [loadingFloat, setLoadingFloat] = useState(false);
   const floatIdempotencyKeyRef = useRef(crypto.randomUUID());
+
+  const handleOpenCreateAgent = () => {
+    setAgentForm(EMPTY_AGENT_FORM);
+    setCreateError('');
+    setCreateModalOpen(true);
+  };
+
+  const handleCloseCreateAgent = () => {
+    setCreateModalOpen(false);
+    setAgentForm(EMPTY_AGENT_FORM);
+    setCreateError('');
+  };
 
   const handleOpenLoadFloat = (agent) => {
     floatIdempotencyKeyRef.current = crypto.randomUUID();
@@ -89,19 +103,7 @@ export default function AgentsListPage() {
     try {
       await adminApi.createAgent(agentForm);
       showToast('Agent profile and float wallet created.', 'success');
-      setCreateModalOpen(false);
-      setAgentForm({
-        name: '',
-        phone: '',
-        email: '',
-        date_of_birth: '',
-        address: '',
-        password: '',
-        agent_code: '',
-        outlet_name: '',
-        district: 'Dhaka',
-        commission_rate: '0.0040',
-      });
+      handleCloseCreateAgent();
       reload();
     } catch (err) {
       setCreateError(getErrorMessage(err));
@@ -124,6 +126,7 @@ export default function AgentsListPage() {
       setFloatModalOpen(false);
       reload();
     } catch (err) {
+      floatIdempotencyKeyRef.current = crypto.randomUUID();
       showToast(getErrorMessage(err), 'error');
     } finally {
       setLoadingFloat(false);
@@ -189,6 +192,8 @@ export default function AgentsListPage() {
           variant="secondary"
           size="sm"
           onClick={() => handleOpenLoadFloat(r)}
+          disabled={r.wallet_status !== 'ACTIVE'}
+          title={r.wallet_status !== 'ACTIVE' ? `Float wallet is ${r.wallet_status}` : undefined}
         >
           <Coins size={14} />
           <span>Load float</span>
@@ -203,7 +208,7 @@ export default function AgentsListPage() {
         title="Agent network"
         subtitle="Registered cash shops, float balances, and liquidity replenishment"
         action={
-          <Button variant="primary" onClick={() => setCreateModalOpen(true)}>
+          <Button variant="primary" onClick={handleOpenCreateAgent}>
             <Plus size={16} />
             <span>Create agent</span>
           </Button>
@@ -230,7 +235,7 @@ export default function AgentsListPage() {
       {/* Create Agent Modal */}
       <Modal
         isOpen={createModalOpen}
-        onClose={() => setCreateModalOpen(false)}
+        onClose={handleCloseCreateAgent}
         title="Register new agent outlet"
       >
         <form onSubmit={handleCreateAgent} className="space-y-4">
@@ -346,7 +351,7 @@ export default function AgentsListPage() {
             <Button
               variant="secondary"
               type="button"
-              onClick={() => setCreateModalOpen(false)}
+              onClick={handleCloseCreateAgent}
               disabled={creating}
             >
               Cancel
@@ -383,7 +388,10 @@ export default function AgentsListPage() {
             label="Float allocation amount"
             prefix="৳"
             value={floatAmount}
-            onChange={(e) => setFloatAmount(e.target.value)}
+            onChange={(e) => {
+              floatIdempotencyKeyRef.current = crypto.randomUUID();
+              setFloatAmount(e.target.value);
+            }}
             placeholder="50000.00"
             required
           />

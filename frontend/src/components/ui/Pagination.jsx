@@ -8,9 +8,11 @@ export default function Pagination({
   onPageChange,
   className = '',
 }) {
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const end = Math.min(page * pageSize, total);
+  const safePageSize = Math.max(1, Number(pageSize) || 10);
+  const totalPages = Math.max(1, Math.ceil(total / safePageSize));
+  const currentPage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+  const start = total === 0 ? 0 : (currentPage - 1) * safePageSize + 1;
+  const end = Math.min(currentPage * safePageSize, total);
 
   return (
     <div
@@ -25,8 +27,8 @@ export default function Pagination({
       <div className="flex items-center gap-1">
         <button
           type="button"
-          onClick={() => onPageChange(page - 1)}
-          disabled={page <= 1}
+          onClick={() => onPageChange(currentPage - 1)}
+          disabled={currentPage <= 1}
           className="p-1 rounded-[6px] border border-border bg-surface text-text hover:bg-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-primary"
           aria-label="Previous page"
         >
@@ -34,13 +36,13 @@ export default function Pagination({
         </button>
 
         <span className="px-2 text-text">
-          Page {page} of {totalPages}
+          Page {currentPage} of {totalPages}
         </span>
 
         <button
           type="button"
-          onClick={() => onPageChange(page + 1)}
-          disabled={page >= totalPages}
+          onClick={() => onPageChange(currentPage + 1)}
+          disabled={currentPage >= totalPages}
           className="p-1 rounded-[6px] border border-border bg-surface text-text hover:bg-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-primary"
           aria-label="Next page"
         >

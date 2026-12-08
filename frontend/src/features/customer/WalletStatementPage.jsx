@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAsync } from '../../lib/useAsync';
+import { useAuth } from '../../auth/AuthContext';
 import * as walletsApi from '../../api/wallets';
 import PageHeader from '../../components/layout/PageHeader';
 import Card from '../../components/ui/Card';
@@ -17,6 +18,7 @@ import { toPaisa } from '../../lib/money';
 
 export default function WalletStatementPage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [page, setPage] = useState(1);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -64,12 +66,23 @@ export default function WalletStatementPage() {
   }
 
   const limits = wallet?.limits;
-  const dailyPct = limits
-    ? Math.min(100, Math.round((toPaisa(limits.daily.used) / toPaisa(limits.daily.max)) * 100))
-    : 0;
-  const monthlyPct = limits
-    ? Math.min(100, Math.round((toPaisa(limits.monthly.used) / toPaisa(limits.monthly.max)) * 100))
-    : 0;
+  const dailyMaxPaisa = limits ? toPaisa(limits.daily.max) : 0;
+  const monthlyMaxPaisa = limits ? toPaisa(limits.monthly.max) : 0;
+  const dailyPct =
+    dailyMaxPaisa > 0
+      ? Math.min(100, Math.round((toPaisa(limits.daily.used) / dailyMaxPaisa) * 100))
+      : 0;
+  const monthlyPct =
+    monthlyMaxPaisa > 0
+      ? Math.min(100, Math.round((toPaisa(limits.monthly.used) / monthlyMaxPaisa) * 100))
+      : 0;
+
+  const userRoles = user?.roles || [];
+  const backTarget = userRoles.includes('CUSTOMER')
+    ? { to: '/dashboard', label: 'Back to Overview' }
+    : userRoles.includes('ADMIN')
+      ? { to: '/admin/wallets', label: 'Back to Wallets' }
+      : { to: '/admin/transactions', label: 'Back to Transactions' };
 
   const columns = [
     {
@@ -130,8 +143,8 @@ export default function WalletStatementPage() {
       <PageHeader
         title={`${wallet?.label || 'Wallet'} statement`}
         subtitle="Historical running statement derived strictly from double-entry ledger entries"
-        backTo="/dashboard"
-        backLabel="Back to Overview"
+        backTo={backTarget.to}
+        backLabel={backTarget.label}
       />
 
       {/* Header Info & Limits Summary */}
@@ -174,7 +187,7 @@ export default function WalletStatementPage() {
                 <div className="flex items-center justify-between text-12 mb-1">
                   <span className="font-medium text-text">Daily limit</span>
                   <span className="text-text-muted tabular-nums">
-                    Used {formatMoney(limits.daily.used)} of {formatMoney(limits.daily.max)} ({limits.daily.remaining} remaining)
+                    Used {formatMoney(limits.daily.used)} of {formatMoney(limits.daily.max)} ({formatMoney(limits.daily.remaining)} remaining)
                   </span>
                 </div>
                 <div className="w-full h-1.5 bg-neutral-bg rounded-full overflow-hidden">
@@ -187,7 +200,7 @@ export default function WalletStatementPage() {
                 <div className="flex items-center justify-between text-12 mb-1">
                   <span className="font-medium text-text">Monthly limit</span>
                   <span className="text-text-muted tabular-nums">
-                    Used {formatMoney(limits.monthly.used)} of {formatMoney(limits.monthly.max)} ({limits.monthly.remaining} remaining)
+                    Used {formatMoney(limits.monthly.used)} of {formatMoney(limits.monthly.max)} ({formatMoney(limits.monthly.remaining)} remaining)
                   </span>
                 </div>
                 <div className="w-full h-1.5 bg-neutral-bg rounded-full overflow-hidden">
@@ -226,14 +239,22 @@ export default function WalletStatementPage() {
       </FilterBar>
 
       {/* Statement Table */}
-      <DataTable
-        columns={columns}
-        data={statement?.items || []}
-        keyField="entry_id"
-        pagination={statement}
-        onPageChange={(newPage) => setPage(newPage)}
-        emptyMessage="No statement entries found for the selected period."
-      />
+      {statementError ? (
+        <ErrorState
+          error={statementError}
+          title="Could not load statement entries"
+          onRetry={reloadStatement}
+        />
+      ) : (
+        <DataTable
+          columns={columns}
+          data={statement?.items || []}
+          keyField="entry_id"
+          pagination={statement}
+          onPageChange={(newPage) => setPage(newPage)}
+          emptyMessage="No statement entries found for the selected period."
+        />
+      )}
     </div>
   );
 }

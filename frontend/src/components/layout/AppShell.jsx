@@ -8,13 +8,13 @@ export default function AppShell() {
   const { user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const primaryRole = user?.roles?.[0] || 'CUSTOMER';
+  const userRoles = user?.roles?.length ? user.roles : ['CUSTOMER'];
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col md:flex-row text-text font-sans antialiased">
       {/* Sidebar navigation */}
       <Sidebar
-        role={primaryRole}
+        roles={userRoles}
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
       />

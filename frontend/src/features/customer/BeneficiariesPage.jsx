@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UserPlus, Send, Edit2, Trash2 } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader';
@@ -19,6 +19,7 @@ import { getErrorMessage } from '../../lib/errors';
 export default function BeneficiariesPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const lookupRequestIdRef = useRef(0);
 
   const {
     data: beneficiaries,
@@ -60,16 +61,22 @@ export default function BeneficiariesPage() {
   };
 
   const handleCheckWallet = async () => {
-    if (!walletNo.trim()) return;
+    const cleanNo = walletNo.trim();
+    if (!cleanNo) return;
+    const reqId = ++lookupRequestIdRef.current;
     setCheckingWallet(true);
     setModalError('');
     try {
-      const data = await walletsApi.lookupWallet(walletNo.trim());
+      const data = await walletsApi.lookupWallet(cleanNo);
+      if (reqId !== lookupRequestIdRef.current) return;
       setHolderLookup(data);
     } catch (err) {
+      if (reqId !== lookupRequestIdRef.current) return;
       setModalError(getErrorMessage(err));
     } finally {
-      setCheckingWallet(false);
+      if (reqId === lookupRequestIdRef.current) {
+        setCheckingWallet(false);
+      }
     }
   };
 
@@ -225,6 +232,8 @@ export default function BeneficiariesPage() {
                   label="Wallet number"
                   value={walletNo}
                   onChange={(e) => {
+                    lookupRequestIdRef.current++;
+                    setCheckingWallet(false);
                     setWalletNo(e.target.value);
                     setHolderLookup(null);
                   }}

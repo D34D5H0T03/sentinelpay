@@ -30,6 +30,7 @@ export default function CashInPage() {
   const [result, setResult] = useState(null);
 
   const idempotencyKeyRef = useRef(crypto.randomUUID());
+  const lookupRequestIdRef = useRef(0);
 
   // Load float balance
   const { data: dashData } = useAsync(() => agentApi.dashboard());
@@ -38,21 +39,26 @@ export default function CashInPage() {
     const cleanPhone = String(phoneToCheck).trim();
     if (!cleanPhone) {
       setLookupError('Enter customer phone number.');
-      return;
+      return null;
     }
+    const reqId = ++lookupRequestIdRef.current;
     setLookupLoading(true);
     setLookupError('');
     setCustomer(null);
 
     try {
       const data = await agentApi.lookupCustomer(cleanPhone);
+      if (reqId !== lookupRequestIdRef.current) return null;
       setCustomer(data);
       return data;
     } catch (err) {
+      if (reqId !== lookupRequestIdRef.current) return null;
       setLookupError(getErrorMessage(err));
       return null;
     } finally {
-      setLookupLoading(false);
+      if (reqId === lookupRequestIdRef.current) {
+        setLookupLoading(false);
+      }
     }
   };
 
@@ -143,6 +149,8 @@ export default function CashInPage() {
                   type="tel"
                   value={phone}
                   onChange={(e) => {
+                    lookupRequestIdRef.current++;
+                    setLookupLoading(false);
                     setPhone(e.target.value);
                     setCustomer(null);
                     setLookupError('');

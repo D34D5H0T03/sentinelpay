@@ -75,6 +75,7 @@ export default function AlertsListPage() {
     setSeverity('');
     setFrom('');
     setTo('');
+    setSelectedAlertIds([]);
     setPage(1);
   };
 
@@ -146,6 +147,7 @@ export default function AlertsListPage() {
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
+            setSelectedAlertIds([]);
             setPage(1);
           }}
           className="w-32"
@@ -162,6 +164,7 @@ export default function AlertsListPage() {
           value={rule}
           onChange={(e) => {
             setRule(e.target.value);
+            setSelectedAlertIds([]);
             setPage(1);
           }}
           className="w-40"
@@ -178,6 +181,7 @@ export default function AlertsListPage() {
           value={severity}
           onChange={(e) => {
             setSeverity(e.target.value);
+            setSelectedAlertIds([]);
             setPage(1);
           }}
           className="w-32"
@@ -195,6 +199,7 @@ export default function AlertsListPage() {
           value={from}
           onChange={(e) => {
             setFrom(e.target.value);
+            setSelectedAlertIds([]);
             setPage(1);
           }}
           className="w-36"
@@ -205,6 +210,7 @@ export default function AlertsListPage() {
           value={to}
           onChange={(e) => {
             setTo(e.target.value);
+            setSelectedAlertIds([]);
             setPage(1);
           }}
           className="w-36"
@@ -225,11 +231,15 @@ export default function AlertsListPage() {
           data={alertsData?.items || []}
           keyField="alert_id"
           selectable
+          isRowSelectable={(row) => row.status === 'OPEN'}
           selectedKeys={selectedAlertIds}
           onSelectionChange={setSelectedAlertIds}
           onRowClick={(row) => navigate(`/fraud/alerts/${row.alert_id}`)}
           pagination={alertsData}
-          onPageChange={(newPage) => setPage(newPage)}
+          onPageChange={(newPage) => {
+            setSelectedAlertIds([]);
+            setPage(newPage);
+          }}
           emptyMessage="No fraud alerts matched the filters."
         />
       )}

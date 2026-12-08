@@ -12,6 +12,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import Skeleton from '../../components/ui/Skeleton';
 import ErrorState from '../../components/ui/ErrorState';
 import { useToast } from '../../components/ui/Toast';
+import { useAuth } from '../../auth/AuthContext';
 import { useAsync } from '../../lib/useAsync';
 import * as adminApi from '../../api/admin';
 import { formatDate } from '../../lib/format';
@@ -20,6 +21,7 @@ import { ROLES, ROLE_LABELS } from '../../lib/constants';
 export default function UserDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user: currentUser } = useAuth();
   const { showToast } = useToast();
 
   const {
@@ -47,7 +49,15 @@ export default function UserDetailPage() {
     }
   }, [user]);
 
+  const isSelf =
+    currentUser?.user_id != null &&
+    user?.user_id != null &&
+    Number(currentUser.user_id) === Number(user.user_id);
+
   const handleRoleToggle = (roleKey) => {
+    if (isSelf && roleKey === ROLES.ADMIN && selectedRoles.includes(ROLES.ADMIN)) {
+      return;
+    }
     setSelectedRoles((prev) =>
       prev.includes(roleKey) ? prev.filter((r) => r !== roleKey) : [...prev, roleKey]
     );
@@ -191,7 +201,13 @@ export default function UserDetailPage() {
         action={
           <div className="flex items-center gap-2">
             {user.status === 'ACTIVE' ? (
-              <Button variant="danger" size="sm" onClick={() => setTargetStatus('SUSPENDED')}>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => setTargetStatus('SUSPENDED')}
+                disabled={isSelf}
+                title={isSelf ? 'You cannot suspend your own account.' : undefined}
+              >
                 Suspend user
               </Button>
             ) : (
@@ -262,8 +278,9 @@ export default function UserDetailPage() {
                   <input
                     type="checkbox"
                     checked={checked}
+                    disabled={isSelf && roleValue === ROLES.ADMIN}
                     onChange={() => handleRoleToggle(roleValue)}
-                    className="mt-0.5 w-4 h-4 rounded-[4px] border-border-strong text-primary focus:ring-primary cursor-pointer"
+                    className="mt-0.5 w-4 h-4 rounded-[4px] border-border-strong text-primary focus:ring-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   />
                   <div>
                     <span className="text-14 font-medium text-text block">

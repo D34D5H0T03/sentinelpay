@@ -49,9 +49,26 @@ export default function CaseDetailPage() {
 
   const isClosed = fraudCase?.status === 'CLOSED';
 
+  const handleOpenCloseModal = () => {
+    setOutcome('CONFIRMED_FRAUD');
+    setCloseNote('');
+    setCloseError('');
+    setCloseModalOpen(true);
+  };
+
+  const handleCloseCloseModal = () => {
+    setCloseModalOpen(false);
+    setOutcome('CONFIRMED_FRAUD');
+    setCloseNote('');
+    setCloseError('');
+  };
+
   const handleAddNote = async (e) => {
     e.preventDefault();
-    if (!noteBody.trim()) return;
+    if (!noteBody.trim()) {
+      showToast('Enter a note before posting.', 'error');
+      return;
+    }
 
     setAddingNote(true);
     try {
@@ -78,7 +95,7 @@ export default function CaseDetailPage() {
     try {
       await fraudApi.closeCase(id, { outcome, note: closeNote.trim() });
       showToast('Case closed successfully.', 'info');
-      setCloseModalOpen(false);
+      handleCloseCloseModal();
       reload();
     } catch (err) {
       setCloseError(err.message || 'Could not close case.');
@@ -169,7 +186,7 @@ export default function CaseDetailPage() {
         backLabel="Back to Cases"
         action={
           !isClosed && (
-            <Button variant="primary" onClick={() => setCloseModalOpen(true)}>
+            <Button variant="primary" onClick={handleOpenCloseModal}>
               <CheckCircle2 size={16} />
               <span>Close case</span>
             </Button>
@@ -268,7 +285,7 @@ export default function CaseDetailPage() {
       {/* Close Case Modal */}
       <Modal
         isOpen={closeModalOpen}
-        onClose={() => setCloseModalOpen(false)}
+        onClose={handleCloseCloseModal}
         title={`Close case ${fraudCase.case_no}`}
       >
         <form onSubmit={handleCloseCase} className="space-y-4">
@@ -308,7 +325,7 @@ export default function CaseDetailPage() {
             <Button
               variant="secondary"
               type="button"
-              onClick={() => setCloseModalOpen(false)}
+              onClick={handleCloseCloseModal}
               disabled={closing}
             >
               Cancel

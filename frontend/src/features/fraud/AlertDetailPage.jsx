@@ -33,32 +33,54 @@ export default function AlertDetailPage() {
   // Dismiss modal state
   const [dismissOpen, setDismissOpen] = useState(false);
   const [dismissReason, setDismissReason] = useState('');
+  const [dismissError, setDismissError] = useState('');
   const [dismissing, setDismissing] = useState(false);
+  const [creatingCase, setCreatingCase] = useState(false);
+
+  const handleOpenDismiss = () => {
+    setDismissReason('');
+    setDismissError('');
+    setDismissOpen(true);
+  };
+
+  const handleCloseDismiss = () => {
+    setDismissOpen(false);
+    setDismissReason('');
+    setDismissError('');
+  };
 
   const handleDismiss = async (e) => {
     e.preventDefault();
-    if (!dismissReason.trim()) return;
+    if (!dismissReason.trim()) {
+      setDismissError('A dismissal reason is required.');
+      return;
+    }
 
     setDismissing(true);
+    setDismissError('');
     try {
       await fraudApi.updateAlert(id, { status: 'DISMISSED', reason: dismissReason.trim() });
       showToast('Alert dismissed.', 'info');
-      setDismissOpen(false);
+      handleCloseDismiss();
       reload();
     } catch (err) {
-      showToast(err.message || 'Could not dismiss alert.', 'error');
+      setDismissError(err.message || 'Could not dismiss alert.');
     } finally {
       setDismissing(false);
     }
   };
 
   const handleCreateCase = async () => {
+    if (creatingCase) return;
+    setCreatingCase(true);
     try {
       const newCase = await fraudApi.createCase({ alertIds: [Number(id)] });
       showToast(`Case ${newCase.case_no} created.`, 'success');
       navigate(`/fraud/cases/${newCase.case_id}`);
     } catch (err) {
       showToast(err.message || 'Could not create case.', 'error');
+    } finally {
+      setCreatingCase(false);
     }
   };
 
@@ -136,11 +158,16 @@ export default function AlertDetailPage() {
           <div className="flex items-center gap-2">
             {alert.status === 'OPEN' && (
               <>
-                <Button variant="secondary" onClick={() => setDismissOpen(true)}>
+                <Button variant="secondary" onClick={handleOpenDismiss} disabled={creatingCase}>
                   <XCircle size={16} />
                   <span>Dismiss</span>
                 </Button>
-                <Button variant="primary" onClick={handleCreateCase}>
+                <Button
+                  variant="primary"
+                  onClick={handleCreateCase}
+                  loading={creatingCase}
+                  loadingText="Creating..."
+                >
                   <FolderPlus size={16} />
                   <span>Create case</span>
                 </Button>
@@ -222,13 +249,19 @@ export default function AlertDetailPage() {
       {/* Dismiss Modal */}
       <Modal
         isOpen={dismissOpen}
-        onClose={() => setDismissOpen(false)}
+        onClose={handleCloseDismiss}
         title="Dismiss fraud alert"
       >
         <form onSubmit={handleDismiss} className="space-y-4">
           <p className="text-14 text-text-muted">
             Dismissing an alert closes the notification without creating an investigation case. A reason must be recorded in the audit trail.
           </p>
+
+          {dismissError && (
+            <div className="p-3 rounded-[6px] bg-danger-bg text-12 text-danger">
+              {dismissError}
+            </div>
+          )}
 
           <Textarea
             label="Dismissal reason"
@@ -243,7 +276,7 @@ export default function AlertDetailPage() {
             <Button
               variant="secondary"
               type="button"
-              onClick={() => setDismissOpen(false)}
+              onClick={handleCloseDismiss}
               disabled={dismissing}
             >
               Cancel
