@@ -1,0 +1,23 @@
+{
+  "name": "sentinelpay",
+  "private": true,
+  "description": "Root command definitions for SentinelPay (database, backend, frontend, and tests)",
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev": "bash -c 'trap \"kill 0\" INT TERM EXIT; npm --prefix backend run dev & npm --prefix frontend run dev & wait'",
+    "build": "npm --prefix frontend run build",
+    "start": "npm --prefix backend start",
+    "preview": "npm --prefix frontend run build && npm --prefix backend start",
+    "db:reset": "./database/reset.sh",
+    "db:reset:demo": "./database/reset.sh --demo",
+    "db:check": "npm --prefix backend run db:check",
+    "seed:users": "npm --prefix backend run seed:users",
+    "seed:synthetic": "npm --prefix backend run seed:synthetic",
+    "demo:setup": "./database/reset.sh --demo && npm --prefix backend run seed:users && npm --prefix backend run db:check",
+    "smoke": "npm --prefix backend run smoke",
+    "test:unit": "node --test backend/tests/unit/*.test.js",
+    "test": "./run-tests.sh"
+  }
+}

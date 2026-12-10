@@ -21,6 +21,9 @@ const frontendIndexHtml = path.join(frontendDistDir, "index.html");
 export function createApp() {
   const app = express();
 
+  // Trust the immediate reverse proxy hop (e.g., Vite dev proxy or Nginx) for client IP rate-limiting.
+  app.set("trust proxy", 1);
+
   // Hide unnecessary server-identification header.
   app.disable("x-powered-by");
 
